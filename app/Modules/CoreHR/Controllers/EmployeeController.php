@@ -13,16 +13,20 @@ use App\Modules\CoreHR\Models\Position;
 use App\Modules\CoreHR\Requests\StoreEmployeeRequest;
 use App\Modules\CoreHR\Requests\UpdateEmployeeRequest;
 use App\Modules\CoreHR\Resources\EmployeeResource;
+use App\Modules\CoreHR\Services\EmployeeImportService;
 use App\Modules\CoreHR\Services\EmployeeOnboardingService;
+use App\Modules\CoreHR\Support\SpreadsheetHelper;
 use App\Modules\RBAC\Enums\PermissionName;
 use App\Shared\Exceptions\DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EmployeeController extends Controller
 {
@@ -30,6 +34,7 @@ class EmployeeController extends Controller
         private readonly EmployeeRepositoryInterface $employeeRepository,
         private readonly DepartmentRepositoryInterface $departmentRepository,
         private readonly EmployeeOnboardingService $employeeOnboardingService,
+        private readonly EmployeeImportService $employeeImportService,
     ) {}
 
     public function index(Request $request): JsonResponse|InertiaResponse
@@ -133,5 +138,72 @@ class EmployeeController extends Controller
         }
 
         return redirect()->back()->with('success', 'Employee archived successfully.');
+    }
+
+    public function downloadImportTemplate(Request $request): Response|StreamedResponse
+    {
+        Gate::authorize('viewAny', Employee::class);
+
+        $format = strtolower((string) $request->string('format', 'xlsx'));
+        $headers = EmployeeImportService::TEMPLATE_HEADERS;
+        $sampleRows = $this->employeeImportService->sampleRows();
+
+        if ($format === 'csv') {
+            return response()->streamDownload(function () use ($headers, $sampleRows): void {
+                $handle = fopen('php://output', 'w');
+                if ($handle === false) {
+                    return;
+                }
+                fwrite($handle, "\xEF\xBB\xBF");
+                fputcsv($handle, $headers);
+                foreach ($sampleRows as $row) {
+                    fputcsv($handle, $row);
+                }
+                fclose($handle);
+            }, 'template-master-karyawan-hris.csv', [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+            ]);
+        }
+
+        $binary = SpreadsheetHelper::buildXlsxBinary($headers, $sampleRows);
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="template-master-karyawan-hris.xlsx"',
+            'Cache-Control' => 'max-age=0',
+        ]);
+    }
+
+    public function import(Request $request): JsonResponse|RedirectResponse
+    {
+        Gate::authorize('create', Employee::class);
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:csv,txt,xlsx', 'max:10240'],
+        ]);
+
+        try {
+            $report = $this->employeeImportService->import(
+                $request->file('file'),
+                (int) $request->user()->id,
+            );
+        } catch (DomainException $exception) {
+            if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+                return response()->json(['message' => $exception->getMessage()], 422);
+            }
+
+            return redirect()->back()->with('error', $exception->getMessage());
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return response()->json(['data' => $report]);
+        }
+
+        $message = "Import selesai: {$report['created_count']} karyawan baru, {$report['updated_count']} diperbarui, {$report['failed_count']} gagal.";
+
+        return redirect()
+            ->back()
+            ->with('success', $message)
+            ->with('importReport', $report);
     }
 }

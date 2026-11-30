@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     AlertTriangle,
@@ -29,9 +29,12 @@ import {
     Building2,
     CalendarCog,
     CheckCircle2,
+    Download,
     Eye,
+    FileSpreadsheet,
     Pencil,
     Phone,
+    Upload,
     UserPlus,
     Users,
 } from 'lucide-react';
@@ -155,6 +158,20 @@ type EditLeaveTypeFormData = {
     requires_attachment: boolean;
 };
 
+interface ImportReportSummary {
+    total_rows: number;
+    created_count: number;
+    updated_count: number;
+    failed_count: number;
+    default_password: string;
+    failures: Array<{
+        row: number;
+        employee_no: string;
+        name: string;
+        reason: string;
+    }>;
+}
+
 export default function EmployeeDirectoryIndex({
     employees,
     departments = [],
@@ -164,10 +181,13 @@ export default function EmployeeDirectoryIndex({
     canManage = false,
 }: EmployeeDirectoryPageProps) {
     const page = usePage<SharedData>();
-    const flash = page.props.flash;
+    const flash = page.props.flash as (SharedData['flash'] & { importReport?: ImportReportSummary | null }) | undefined;
 
     const [activeTab, setActiveTab] = useState<ActiveTab>('employees');
     const [isCreateModalOpen, setIsCreateModalOpen] = useState<boolean>(false);
+    const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+    const [importFile, setImportFile] = useState<File | null>(null);
+    const [isImporting, setIsImporting] = useState<boolean>(false);
     const [viewingEmployee, setViewingEmployee] = useState<EmployeeSummary | null>(null);
     const [editingEmployee, setEditingEmployee] = useState<EmployeeSummary | null>(null);
     const [editingDepartment, setEditingDepartment] = useState<DepartmentSummary | null>(null);
@@ -518,10 +538,22 @@ export default function EmployeeDirectoryIndex({
                                 </CardDescription>
                             </div>
                             {canManage && (
-                                <Button type="button" size="sm" onClick={openCreateEmployeeModal}>
-                                    <UserPlus className="size-4" />
-                                    Add Employee
-                                </Button>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <Button type="button" variant="outline" size="sm" asChild>
+                                        <a href="/core-hr/employees/import-template?format=xlsx">
+                                            <Download className="size-4" />
+                                            Download Template Excel/CSV
+                                        </a>
+                                    </Button>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setIsImportModalOpen(true)}>
+                                        <Upload className="size-4" />
+                                        Import Excel / CSV
+                                    </Button>
+                                    <Button type="button" size="sm" onClick={openCreateEmployeeModal}>
+                                        <UserPlus className="size-4" />
+                                        Add Employee
+                                    </Button>
+                                </div>
                             )}
                         </CardHeader>
                         <CardContent className="p-0">
@@ -1719,6 +1751,129 @@ export default function EmployeeDirectoryIndex({
                             </Button>
                         </DialogFooter>
                     </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Bulk Employee Import Modal (.xlsx / .csv) */}
+            <Dialog open={isImportModalOpen} onOpenChange={setIsImportModalOpen}>
+                <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <FileSpreadsheet className="size-5 text-emerald-600" />
+                            Import Master Karyawan (Excel .xlsx / CSV)
+                        </DialogTitle>
+                        <DialogDescription>
+                            Unggah file Excel atau CSV (hingga 200+ karyawan). Sistem otomatis mengenkripsi NIK/NPWP/Rekening, menghitung tanggal pensiun 55 tahun, membuat akun user &amp; role, serta menginisialisasi saldo cuti.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4">
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-slate-50 p-3 dark:bg-slate-900">
+                            <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                                Unduh Template Resmi:
+                            </span>
+                            <Button type="button" size="sm" variant="outline" asChild>
+                                <a href="/core-hr/employees/import-template?format=xlsx">
+                                    <Download className="size-3.5" />
+                                    Template Excel (.xlsx)
+                                </a>
+                            </Button>
+                            <Button type="button" size="sm" variant="outline" asChild>
+                                <a href="/core-hr/employees/import-template?format=csv">
+                                    <Download className="size-3.5" />
+                                    Template CSV (.csv)
+                                </a>
+                            </Button>
+                        </div>
+
+                        <div className="rounded-lg border p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">Kolom yang didukung:</p>
+                            <p className="font-mono text-[11px] leading-relaxed">
+                                employee_no, name, email, phone, gender, birth_date, join_date, nik, npwp, bank_name,
+                                bank_account_number, basic_salary, department, position, work_category, role, initial_leave_balance
+                            </p>
+                            <p>
+                                Password awal otomatis akun baru: <code className="font-semibold">Hris@2026!</code> (karyawan ditandai wajib ganti password pada login pertama).
+                            </p>
+                        </div>
+
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                if (!importFile) return;
+                                setIsImporting(true);
+                                const formData = new FormData();
+                                formData.append('file', importFile);
+                                router.post('/core-hr/employees/import', formData, {
+                                    forceFormData: true,
+                                    preserveScroll: true,
+                                    onFinish: () => setIsImporting(false),
+                                    onSuccess: () => setImportFile(null),
+                                });
+                            }}
+                            className="space-y-3"
+                        >
+                            <div className="grid gap-2">
+                                <Label htmlFor="employee_import_file">Pilih Berkas (.xlsx atau .csv)</Label>
+                                <Input
+                                    id="employee_import_file"
+                                    type="file"
+                                    accept=".xlsx,.csv,.txt"
+                                    onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+                                    required
+                                />
+                            </div>
+
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setIsImportModalOpen(false)}>
+                                    Tutup
+                                </Button>
+                                <Button type="submit" disabled={!importFile || isImporting}>
+                                    <Upload className="size-4" />
+                                    {isImporting ? 'Memproses Import...' : 'Mulai Import Karyawan'}
+                                </Button>
+                            </div>
+                        </form>
+
+                        {flash?.importReport && (
+                            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 text-xs">
+                                <div className="font-bold text-emerald-900">
+                                    Laporan Hasil Import ({flash.importReport.total_rows} Baris Diproses)
+                                </div>
+                                <div className="grid grid-cols-3 gap-2">
+                                    <div className="rounded-lg bg-white p-2 border">
+                                        <div className="text-[11px] text-slate-500">Karyawan Baru</div>
+                                        <div className="text-base font-bold text-emerald-700">
+                                            {flash.importReport.created_count}
+                                        </div>
+                                    </div>
+                                    <div className="rounded-lg bg-white p-2 border">
+                                        <div className="text-[11px] text-slate-500">Diperbarui (Upsert)</div>
+                                        <div className="text-base font-bold text-sky-700">
+                                            {flash.importReport.updated_count}
+                                        </div>
+                                    </div>
+                                    <div className="rounded-lg bg-white p-2 border">
+                                        <div className="text-[11px] text-slate-500">Gagal Validasi</div>
+                                        <div className="text-base font-bold text-rose-700">
+                                            {flash.importReport.failed_count}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {flash.importReport.failures.length > 0 && (
+                                    <div className="max-h-48 overflow-y-auto rounded-lg border bg-white p-2 space-y-1">
+                                        <div className="font-semibold text-rose-700">Daftar Baris Gagal:</div>
+                                        {flash.importReport.failures.map((f, idx) => (
+                                            <div key={idx} className="border-b pb-1 text-[11px] text-slate-700 last:border-b-0">
+                                                <strong>Baris #{f.row}</strong> ({f.employee_no} · {f.name}): {f.reason}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 </DialogContent>
             </Dialog>
         </AppLayout>

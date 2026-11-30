@@ -12,6 +12,14 @@ Route::middleware(['auth'])->prefix('core-hr')->name('core-hr.')->group(function
         ->middleware('permission:'.PermissionName::EMPLOYEE_VIEW->value)
         ->name('employees.index');
 
+    Route::get('/employees/import-template', [EmployeeController::class, 'downloadImportTemplate'])
+        ->middleware('permission:'.PermissionName::EMPLOYEE_VIEW->value)
+        ->name('employees.import-template');
+
+    Route::post('/employees/import', [EmployeeController::class, 'import'])
+        ->middleware('permission:'.PermissionName::EMPLOYEE_CREATE->value)
+        ->name('employees.import');
+
     Route::post('/employees', [EmployeeController::class, 'store'])
         ->middleware('permission:'.PermissionName::EMPLOYEE_CREATE->value)
         ->name('employees.store');

@@ -296,6 +296,17 @@ export default function Dashboard({
                     )}
                 </div>
 
+                {Boolean((auth.user as { must_change_password?: boolean }).must_change_password) && (
+                    <div className="flex flex-col justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 sm:flex-row sm:items-center">
+                        <div>
+                            <strong>Peringatan Keamanan Akun:</strong> Anda masih menggunakan kata sandi default hasil import. Demi keamanan, segera perbarui kata sandi Anda.
+                        </div>
+                        <Button asChild size="sm" variant="outline" className="w-fit border-amber-400 bg-white text-amber-900">
+                            <Link href="/settings/password">Perbarui Kata Sandi</Link>
+                        </Button>
+                    </div>
+                )}
+
                 {/* Company Announcements / Informasi & Pengumuman Perusahaan Widget */}
                 <Card className="border-primary/20 shadow-xs">
                     <CardHeader className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-6">

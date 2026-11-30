@@ -40,6 +40,7 @@ class Employee extends Model
         'employee_code',
         'fingerprint_pin',
         'full_name',
+        'gender',
         'date_of_birth',
         'retirement_date',
         'phone_number',
