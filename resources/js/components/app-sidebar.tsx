@@ -14,15 +14,20 @@ import { type NavItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Banknote,
+    Bell,
     CalendarClock,
     CalendarDays,
     ClipboardCheck,
     Clock,
+    Inbox,
     Landmark,
     LayoutGrid,
     LogOut,
     Megaphone,
+    PackageCheck,
+    Paperclip,
     ReceiptText,
+    ShoppingCart,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -58,6 +63,21 @@ const essNavItems: NavItem[] = [
         title: 'Klaim Pengeluaran',
         url: '/expenses',
         icon: Wallet,
+    },
+    {
+        title: 'Pembelian Terpusat',
+        url: '/procurement',
+        icon: ShoppingCart,
+    },
+    {
+        title: 'Notifikasi & Revisi',
+        url: '/workflow/notifications',
+        icon: Bell,
+    },
+    {
+        title: 'Pusat Lampiran',
+        url: '/workflow/attachments',
+        icon: Paperclip,
     },
 ];
 
@@ -103,6 +123,27 @@ export function AppSidebar() {
             title: 'Settlement & Pembayaran',
             url: '/settlements',
             icon: Banknote,
+        });
+    }
+    if (
+        permissions.includes('workflow.inbox_view')
+        || permissions.includes('leave.approve')
+        || permissions.includes('expense.approve_manager')
+        || permissions.includes('expense.verify_accounting')
+        || permissions.includes('procurement.approve_manager')
+        || permissions.includes('procurement.manage')
+    ) {
+        hrAdminNavItems.push({
+            title: 'Pusat Persetujuan',
+            url: '/workflow/approvals',
+            icon: Inbox,
+        });
+    }
+    if (permissions.includes('procurement.manage')) {
+        hrAdminNavItems.push({
+            title: 'Konsol Pembelian (PO)',
+            url: '/procurement',
+            icon: PackageCheck,
         });
     }
 

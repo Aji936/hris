@@ -6,6 +6,7 @@ use App\Modules\CoreHR\Models\Announcement;
 use App\Modules\CoreHR\Models\Employee;
 use App\Modules\CoreHR\Resources\AnnouncementResource;
 use App\Modules\RBAC\Enums\PermissionName;
+use App\Modules\Workflow\Services\WorkflowHubService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -71,10 +72,15 @@ Route::middleware(['auth'])->group(function () {
             )->resolve();
         }
 
+        $dashboardSummary = $actor !== null
+            ? app(WorkflowHubService::class)->getDashboardSummary($actor)
+            : null;
+
         return Inertia::render('dashboard', [
             'approachingRetirements' => $approachingRetirements,
             'announcements' => $announcements,
             'canManageAnnouncements' => $canManageAnnouncements,
+            'dashboardSummary' => $dashboardSummary,
         ]);
     })->name('dashboard');
 
@@ -105,6 +111,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('announcements.acknowledge');
 });
 
+require __DIR__.'/workflow.php';
+require __DIR__.'/procurement.php';
 require __DIR__.'/expense.php';
 require __DIR__.'/payroll.php';
 require __DIR__.'/attendance.php';

@@ -59,6 +59,14 @@ enum PermissionName: string
     case SETTLEMENT_MANAGE = 'settlement.manage';
     case SETTLEMENT_EXPORT = 'settlement.export';
 
+    // Purchasing / Procurement & Unified Workflow Hub
+    case PROCUREMENT_VIEW = 'procurement.view';
+    case PROCUREMENT_VIEW_SELF = 'procurement.view_self';
+    case PROCUREMENT_CREATE = 'procurement.create';
+    case PROCUREMENT_APPROVE_MANAGER = 'procurement.approve_manager';
+    case PROCUREMENT_MANAGE = 'procurement.manage';
+    case WORKFLOW_INBOX_VIEW = 'workflow.inbox_view';
+
     /**
      * @return list<string>
      */
