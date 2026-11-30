@@ -12,11 +12,13 @@ use App\Modules\Attendance\Contracts\LeaveTypeRepositoryInterface;
 use App\Modules\Attendance\Models\LeaveBalance;
 use App\Modules\Attendance\Models\LeaveRequest;
 use App\Modules\Attendance\Models\LeaveType;
+use App\Modules\Attendance\Models\WorkPattern;
 use App\Modules\Attendance\Requests\ActionLeaveRequest;
 use App\Modules\Attendance\Requests\SubmitLeaveRequest;
 use App\Modules\Attendance\Resources\LeaveRequestResource;
 use App\Modules\Attendance\Services\LeavePermitPdfService;
 use App\Modules\Attendance\Services\LeaveService;
+use App\Modules\Attendance\Services\WorkPatternCalendarService;
 use App\Modules\CoreHR\Contracts\EmployeeRepositoryInterface;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
 use App\Modules\CoreHR\Models\Employee;
@@ -42,6 +44,7 @@ class LeaveRequestController extends Controller
         private readonly EmployeeRepositoryInterface $employeeRepository,
         private readonly LeaveService $leaveService,
         private readonly LeavePermitPdfService $leavePermitPdfService,
+        private readonly WorkPatternCalendarService $workPatternCalendarService,
     ) {}
 
     public function index(Request $request): JsonResponse|InertiaResponse
@@ -141,6 +144,28 @@ class LeaveRequestController extends Controller
             })->values()->all();
         }
 
+        $workPatterns = $this->workPatternCalendarService
+            ->ensureDefaultPatterns()
+            ->map(static fn (WorkPattern $p): array => [
+                'id' => $p->id,
+                'code' => $p->code,
+                'name' => $p->name,
+                'category' => $p->category->value,
+                'start_time' => $p->start_time,
+                'end_time' => $p->end_time,
+            ])
+            ->values()
+            ->all();
+
+        $colleagueOptions = Employee::query()
+            ->whereIn('status', [
+                EmploymentStatus::PERMANENT->value,
+                EmploymentStatus::PROBATION->value,
+                EmploymentStatus::CONTRACT->value,
+            ])
+            ->orderBy('full_name')
+            ->get(['id', 'employee_code', 'full_name']);
+
         return Inertia::render('Attendance/Leave/Index', [
             'currentYear' => $currentYear,
             'hasEmployeeProfile' => $employee !== null,
@@ -158,6 +183,8 @@ class LeaveRequestController extends Controller
             'leaveBalances' => $balances,
             'employeeLeaveBalances' => $employeeLeaveBalances,
             'leaveTypes' => $leaveTypes,
+            'workPatterns' => $workPatterns,
+            'colleagueOptions' => $colleagueOptions,
             'leaveRequests' => LeaveRequestResource::collection($records->getCollection())->resolve(),
         ]);
     }
@@ -356,6 +383,103 @@ class LeaveRequestController extends Controller
         }
 
         return redirect()->back()->with('success', 'Leave & Permit application rejected.');
+    }
+
+    public function returnForRevision(ActionLeaveRequest $request, int|string $id): JsonResponse|RedirectResponse
+    {
+        $leaveRequest = $this->leaveRequestRepository->findWithRelations($id);
+        abort_if($leaveRequest === null, 404);
+
+        Gate::authorize('approve', $leaveRequest);
+
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+
+        try {
+            $updated = $this->leaveService->returnRequest(
+                leaveRequestId: $leaveRequest->id,
+                approverId: $actor->id,
+                returnReason: (string) $validated['return_reason'],
+            );
+        } catch (DomainException $exception) {
+            throw ValidationException::withMessages([
+                'leave' => [$exception->getMessage()],
+            ]);
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return (new LeaveRequestResource($updated))->response();
+        }
+
+        return redirect()->back()->with('success', 'Pengajuan dikembalikan kepada pemohon untuk revisi.');
+    }
+
+    public function cancel(Request $request, int|string $id): JsonResponse|RedirectResponse
+    {
+        $leaveRequest = $this->leaveRequestRepository->findWithRelations($id);
+        abort_if($leaveRequest === null, 404);
+
+        Gate::authorize('cancel', $leaveRequest);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $updated = $this->leaveService->cancelRequest(
+                leaveRequestId: $leaveRequest->id,
+                actorId: $actor->id,
+                reason: $request->input('reason'),
+            );
+        } catch (DomainException $exception) {
+            throw ValidationException::withMessages([
+                'leave' => [$exception->getMessage()],
+            ]);
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return (new LeaveRequestResource($updated))->response();
+        }
+
+        return redirect()->back()->with('success', 'Pengajuan berhasil dibatalkan.');
+    }
+
+    public function resubmit(Request $request, int|string $id): JsonResponse|RedirectResponse
+    {
+        $leaveRequest = $this->leaveRequestRepository->findWithRelations($id);
+        abort_if($leaveRequest === null, 404);
+
+        Gate::authorize('cancel', $leaveRequest);
+
+        $validated = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'start_time' => ['nullable', 'string', 'max:10'],
+            'end_time' => ['nullable', 'string', 'max:10'],
+            'total_days' => ['nullable', 'numeric', 'min:0.1'],
+            'reason' => ['required', 'string', 'min:3', 'max:2000'],
+        ]);
+
+        /** @var User $actor */
+        $actor = $request->user();
+
+        try {
+            $updated = $this->leaveService->resubmitRequest(
+                leaveRequestId: $leaveRequest->id,
+                actorId: $actor->id,
+                data: $validated,
+            );
+        } catch (DomainException $exception) {
+            throw ValidationException::withMessages([
+                'leave' => [$exception->getMessage()],
+            ]);
+        }
+
+        if ($request->expectsJson() && ! $request->header('X-Inertia')) {
+            return (new LeaveRequestResource($updated))->response();
+        }
+
+        return redirect()->back()->with('success', 'Revisi pengajuan berhasil dikirim ulang.');
     }
 
     public function updateLeaveType(Request $request, LeaveType $leaveType): JsonResponse|RedirectResponse

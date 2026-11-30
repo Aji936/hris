@@ -36,6 +36,9 @@ class LeaveRequestRepository extends BaseRepository implements LeaveRequestRepos
                 'approver1:id,name,email',
                 'approver2:id,name,email',
                 'approver3:id,name,email',
+                'originalWorkPattern:id,code,name',
+                'requestedWorkPattern:id,code,name',
+                'targetEmployee:id,employee_code,full_name',
             ])
             ->whereKey($id);
 
@@ -88,6 +91,9 @@ class LeaveRequestRepository extends BaseRepository implements LeaveRequestRepos
                 'approver1:id,name,email',
                 'approver2:id,name,email',
                 'approver3:id,name,email',
+                'originalWorkPattern:id,code,name',
+                'requestedWorkPattern:id,code,name',
+                'targetEmployee:id,employee_code,full_name',
             ])
             ->when(! $canViewAll, static function (Builder $query) use ($actor, $canViewTeam): void {
                 $query->whereHas('employee', static function (Builder $employeeQuery) use ($actor, $canViewTeam): void {

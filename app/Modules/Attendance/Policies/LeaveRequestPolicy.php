@@ -68,6 +68,16 @@ class LeaveRequestPolicy
         return $this->canAction($actor, $leaveRequest);
     }
 
+    public function cancel(User $actor, LeaveRequest $leaveRequest): bool
+    {
+        $employee = $leaveRequest->employee;
+        if ($employee !== null && $employee->user_id !== null && (int) $employee->user_id === (int) $actor->id) {
+            return true;
+        }
+
+        return $actor->hasRole([RoleName::HR_ADMIN->value, RoleName::SUPERADMIN->value]);
+    }
+
     private function canAction(User $actor, LeaveRequest $leaveRequest): bool
     {
         $employee = $leaveRequest->employee;

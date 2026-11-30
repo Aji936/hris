@@ -27,6 +27,13 @@ class ActionLeaveRequest extends FormRequest
             'remaining_leave_balance' => ['nullable', 'numeric', 'min:-365', 'max:365'],
             'is_rejected' => ['nullable', 'boolean'],
             'hrd_other_notes' => ['nullable', 'string', 'max:1000'],
+            'return_reason' => [
+                Rule::requiredIf(fn (): bool => $this->routeIs('*.return')),
+                'nullable',
+                'string',
+                'min:3',
+                'max:1000',
+            ],
             'rejection_reason' => [
                 Rule::requiredIf(fn (): bool => $this->routeIs('*.reject') || $this->boolean('is_rejected')),
                 'nullable',

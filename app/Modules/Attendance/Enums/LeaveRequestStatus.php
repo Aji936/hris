@@ -8,6 +8,7 @@ enum LeaveRequestStatus: string
 {
     case DRAFT = 'DRAFT';
     case PENDING = 'PENDING';
+    case RETURNED = 'RETURNED';
     case APPROVED_L1 = 'APPROVED_L1';
     case APPROVED_L2 = 'APPROVED_L2';
     case APPROVED_HRD = 'APPROVED_HRD';

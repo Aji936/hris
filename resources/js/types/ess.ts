@@ -14,6 +14,7 @@ export type AttendanceStatusValue =
 export type LeaveRequestStatusValue =
     | 'DRAFT'
     | 'PENDING'
+    | 'RETURNED'
     | 'APPROVED_L1'
     | 'APPROVED_L2'
     | 'APPROVED_HRD'
@@ -27,7 +28,13 @@ export type LeavePermitTypeValue =
     | 'ANNUAL_LEAVE'
     | 'LATE_COMING'
     | 'EARLY_LEAVING'
-    | 'NO_ABSENT_RECORD';
+    | 'NO_ABSENT_RECORD'
+    | 'OVERTIME'
+    | 'TIMESTAMP_CORRECTION'
+    | 'SHIFT_CHANGE'
+    | 'ABSENCE_PERMIT'
+    | 'HOLIDAY_WORK'
+    | 'COMPENSATORY_LEAVE';
 
 export type PayslipStatusValue = 'DRAFT' | 'PUBLISHED' | 'PAID';
 
@@ -40,7 +47,18 @@ export interface ShiftSummary {
     name: string;
     start_time: string;
     end_time: string;
+    break_start_time?: string | null;
+    break_end_time?: string | null;
     late_grace_period_minutes: number;
+}
+
+export interface WorkPatternOption {
+    id: number;
+    code: string;
+    name: string;
+    category: 'NON_SHIFT' | 'SHIFT' | string;
+    start_time: string;
+    end_time: string;
 }
 
 export interface EssEmployeeSummary {
@@ -57,6 +75,7 @@ export interface EssEmployeeSummary {
     dependents_count?: number;
     department_name?: string | null;
     position_title?: string | null;
+    work_category?: string;
     shift?: ShiftSummary | null;
 }
 
@@ -64,9 +83,12 @@ export interface AttendanceRecordItem {
     id: number;
     employee_id: number;
     shift_id: number;
+    work_pattern_id?: number | null;
     date: string | null;
     clock_in: string | null;
     clock_out: string | null;
+    break_start_at?: string | null;
+    break_end_at?: string | null;
     clock_in_ip: string | null;
     clock_out_ip: string | null;
     clock_in_location: string | null;
@@ -74,15 +96,55 @@ export interface AttendanceRecordItem {
     late_minutes: number;
     early_leave_minutes: number;
     work_duration_minutes: number;
+    overtime_minutes?: number;
+    late_night_overtime_minutes?: number;
     status: AttendanceStatusValue;
+    is_abnormal?: boolean;
+    abnormal_reason?: string | null;
+    source?: string;
+    is_confirmed_by_employee?: boolean;
+    confirmed_at?: string | null;
+    is_locked?: boolean;
     notes: string | null;
     shift?: ShiftSummary;
+    work_pattern?: {
+        id: number;
+        code: string;
+        name: string;
+        category: string;
+    } | null;
 }
 
 export interface AttendanceProps {
     employee: EssEmployeeSummary | null;
     todayAttendance: AttendanceRecordItem | null;
     monthlyRecords: AttendanceRecordItem[];
+    upcomingSchedules?: Array<{
+        id: number;
+        schedule_date: string;
+        work_pattern_name: string;
+        work_pattern_code: string;
+        is_off_day: boolean;
+        is_holiday_override: boolean;
+        source: string;
+        notes: string | null;
+    }>;
+    todayLogs?: Array<{
+        id: number;
+        punch_type: string;
+        punch_type_label: string;
+        punched_at: string;
+        source: string;
+        is_abnormal: boolean;
+    }>;
+    monthlyHolidays?: Array<{
+        date: string;
+        title: string;
+        day_type: string;
+        day_type_label: string;
+        is_working_day: boolean;
+    }>;
+    canManageAttendance?: boolean;
     currentMonthLabel: string;
     serverTime: string;
 }
@@ -127,6 +189,21 @@ export interface LeaveRequestItem {
     start_time?: string | null;
     end_time?: string | null;
     total_days: number;
+    leave_duration_unit?: 'FULL_DAY' | 'HALF_DAY' | 'HOURLY' | string;
+    requested_hours?: number | null;
+    overtime_mode?: 'PRE_APPLICATION' | 'POST_APPLICATION' | string | null;
+    overtime_minutes?: number | null;
+    late_night_overtime_minutes?: number | null;
+    correction_punch_type?: string | null;
+    original_timestamp?: string | null;
+    corrected_timestamp?: string | null;
+    original_work_pattern_id?: number | null;
+    requested_work_pattern_id?: number | null;
+    original_work_pattern?: { id: number; code: string; name: string } | null;
+    requested_work_pattern?: { id: number; code: string; name: string } | null;
+    target_employee_id?: number | null;
+    target_employee?: { id: number; employee_code: string; full_name: string } | null;
+    is_special_event_day?: boolean;
     reason: string;
     attachment_path: string | null;
     previous_leave_balance?: number | null;
@@ -138,6 +215,9 @@ export interface LeaveRequestItem {
     approved_at: string | null;
     rejection_reason: string | null;
     hrd_other_notes?: string | null;
+    return_reason?: string | null;
+    returned_at?: string | null;
+    cancelled_at?: string | null;
     applicant_signed_at?: string | null;
     approved_1_by?: number | null;
     approved_1_at?: string | null;
@@ -193,6 +273,8 @@ export interface LeaveBalanceProps {
     leaveBalances: LeaveBalanceItem[];
     employeeLeaveBalances?: EmployeeLeaveBalanceRow[];
     leaveTypes: LeaveTypeOption[];
+    workPatterns?: WorkPatternOption[];
+    colleagueOptions?: Array<{ id: number; employee_code: string; full_name: string }>;
     leaveRequests: LeaveRequestItem[];
 }
 

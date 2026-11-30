@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Attendance\Contracts\LeaveBalanceRepositoryInterface;
 use App\Modules\Attendance\Contracts\LeaveRequestRepositoryInterface;
 use App\Modules\Attendance\Contracts\LeaveTypeRepositoryInterface;
+use App\Modules\Attendance\Enums\AttendancePunchType;
 use App\Modules\Attendance\Enums\LeavePermitType;
 use App\Modules\Attendance\Enums\LeaveRequestStatus;
 use App\Modules\Attendance\Models\LeaveBalance;
@@ -31,6 +32,8 @@ class LeaveService
         private readonly LeaveTypeRepositoryInterface $leaveTypeRepository,
         private readonly EmployeeRepositoryInterface $employeeRepository,
         private readonly AuditLogService $auditLogService,
+        private readonly FingerprintLogImportService $fingerprintLogImportService,
+        private readonly ShiftScheduleService $shiftScheduleService,
     ) {}
 
     /**
@@ -53,12 +56,21 @@ class LeaveService
         }
 
         $calendarSpanDays = (int) ($startDate->diffInDays($endDate) + 1);
-        $totalDays = isset($data['total_days']) && $data['total_days'] !== ''
-            ? (LeaveRequest::normalizeDays((float) $data['total_days']) ?? $calendarSpanDays)
-            : $calendarSpanDays;
+        $durationUnit = strtoupper((string) ($data['leave_duration_unit'] ?? 'FULL_DAY'));
+        $requestedHours = isset($data['requested_hours']) && $data['requested_hours'] !== ''
+            ? round((float) $data['requested_hours'], 2)
+            : null;
 
-        if ($totalDays < 0.5 || $totalDays > $calendarSpanDays) {
-            throw new DomainException("Requested leave days ({$totalDays}) must be between 0.5 and {$calendarSpanDays}.");
+        if ($durationUnit === 'HOURLY' && $requestedHours !== null && $requestedHours > 0) {
+            $totalDays = LeaveRequest::normalizeDays($requestedHours / 8) ?? 0.25;
+        } else {
+            $totalDays = isset($data['total_days']) && $data['total_days'] !== ''
+                ? (LeaveRequest::normalizeDays((float) $data['total_days']) ?? $calendarSpanDays)
+                : ($durationUnit === 'HALF_DAY' ? 0.5 : $calendarSpanDays);
+        }
+
+        if ($totalDays < 0.1 || $totalDays > $calendarSpanDays) {
+            throw new DomainException("Requested leave days ({$totalDays}) must be between 0.1 and {$calendarSpanDays}.");
         }
 
         $reason = trim((string) ($data['reason'] ?? ''));
@@ -80,6 +92,8 @@ class LeaveService
             $startDate,
             $endDate,
             $totalDays,
+            $durationUnit,
+            $requestedHours,
             $reason,
             $status,
             $attachmentPath,
@@ -135,12 +149,17 @@ class LeaveService
                 throw new DomainException("No leave balance allocated for '{$leaveType->name}' in year {$balanceYear}.");
             }
 
+            $consumesQuota = $permitType->deductsAnnualQuota()
+                || (empty($data['application_type']) && $leaveBalance !== null)
+                || (in_array($permitType, [LeavePermitType::LATE_COMING, LeavePermitType::EARLY_LEAVING], true) && (float) $totalDays < 1 && $leaveBalance !== null)
+                || ($permitType === LeavePermitType::SICK && $leaveBalance !== null && ! empty($data['leave_type_id']));
+
             $previousBalance = null;
-            $currentTaken = $totalDays;
+            $currentTaken = $consumesQuota ? $totalDays : 0;
             $remainingBalance = null;
 
             if ($status === LeaveRequestStatus::PENDING) {
-                if (! $permitType->usesTimeWindow()) {
+                if (! $permitType->usesTimeWindow() && ! in_array($permitType, [LeavePermitType::SHIFT_CHANGE, LeavePermitType::COMPENSATORY_LEAVE], true)) {
                     $hasOverlap = $this->leaveRequestRepository->hasOverlappingActiveRequest(
                         employeeId: $employee->id,
                         startDate: $startDate->toDateString(),
@@ -154,22 +173,48 @@ class LeaveService
 
                 if ($leaveBalance !== null) {
                     $available = $leaveBalance->remainingQuota();
-                    $projectedUsage = $leaveBalance->used_quota + $leaveBalance->pending_quota + $totalDays;
-                    if ($projectedUsage > $leaveBalance->total_quota) {
-                        throw new DomainException(
-                            "Insufficient leave quota. Requested {$totalDays} day(s), but only {$available} day(s) available.",
-                        );
+
+                    if ($consumesQuota) {
+                        $projectedUsage = $leaveBalance->used_quota + $leaveBalance->pending_quota + $totalDays;
+                        if ($projectedUsage > $leaveBalance->total_quota) {
+                            throw new DomainException(
+                                "Insufficient leave quota. Requested {$totalDays} day(s), but only {$available} day(s) available.",
+                            );
+                        }
+
+                        $previousBalance = $available;
+                        $remainingBalance = LeaveRequest::normalizeDays($available - $totalDays);
+
+                        $this->leaveBalanceRepository->update($leaveBalance, [
+                            'pending_quota' => $leaveBalance->pending_quota + $totalDays,
+                        ]);
+                    } else {
+                        $previousBalance = $available;
+                        $currentTaken = 0;
+                        $remainingBalance = $available;
                     }
-
-                    $previousBalance = $available;
-                    $remainingBalance = $available - $totalDays;
-
-                    $this->leaveBalanceRepository->update($leaveBalance, [
-                        'pending_quota' => $leaveBalance->pending_quota + $totalDays,
-                    ]);
                 } elseif ($permitType === LeavePermitType::ANNUAL_LEAVE) {
                     throw new DomainException("No leave balance allocated for '{$leaveType->name}' in year {$balanceYear}.");
                 }
+            }
+
+            // Compute Overtime & Late-Night Overtime minutes if OVERTIME
+            $overtimeMinutes = null;
+            $lateNightOvertimeMinutes = null;
+            $overtimeMode = null;
+
+            if ($permitType === LeavePermitType::OVERTIME) {
+                $overtimeMode = strtoupper((string) ($data['overtime_mode'] ?? 'PRE_APPLICATION'));
+                if (! in_array($overtimeMode, ['PRE_APPLICATION', 'POST_APPLICATION'], true)) {
+                    throw new DomainException('Overtime mode must be PRE_APPLICATION or POST_APPLICATION.');
+                }
+
+                [$overtimeMinutes, $lateNightOvertimeMinutes] = $this->calculateOvertimeMinutes(
+                    $startDate->toDateString(),
+                    $data['start_time'] ?? null,
+                    $data['end_time'] ?? null,
+                    isset($data['overtime_minutes']) ? (int) $data['overtime_minutes'] : null,
+                );
             }
 
             $now = CarbonImmutable::now();
@@ -187,6 +232,18 @@ class LeaveService
                 'start_time' => $data['start_time'] ?? null,
                 'end_time' => $data['end_time'] ?? null,
                 'total_days' => $totalDays,
+                'leave_duration_unit' => $durationUnit,
+                'requested_hours' => $requestedHours,
+                'overtime_mode' => $overtimeMode,
+                'overtime_minutes' => $overtimeMinutes,
+                'late_night_overtime_minutes' => $lateNightOvertimeMinutes,
+                'correction_punch_type' => $data['correction_punch_type'] ?? null,
+                'original_timestamp' => ! empty($data['original_timestamp']) ? CarbonImmutable::parse((string) $data['original_timestamp']) : null,
+                'corrected_timestamp' => ! empty($data['corrected_timestamp']) ? CarbonImmutable::parse((string) $data['corrected_timestamp']) : null,
+                'original_work_pattern_id' => $data['original_work_pattern_id'] ?? null,
+                'requested_work_pattern_id' => $data['requested_work_pattern_id'] ?? null,
+                'target_employee_id' => $data['target_employee_id'] ?? null,
+                'is_special_event_day' => (bool) ($data['is_special_event_day'] ?? false),
                 'reason' => $reason,
                 'attachment_path' => $attachmentPath,
                 'previous_leave_balance' => $previousBalance,
@@ -290,6 +347,8 @@ class LeaveService
                 'approved_3_at' => $leaveRequest->approved_3_at ?? $approvedAt,
                 'rejection_reason' => null,
             ]);
+
+            $this->applyAttendanceSideEffectsOnFinalApproval($updated);
 
             $this->auditLogService->record(
                 event: 'leave_request.approved',
@@ -449,6 +508,8 @@ class LeaveService
                 'rejection_reason' => null,
             ]);
 
+            $this->applyAttendanceSideEffectsOnFinalApproval($updated);
+
             $this->auditLogService->record(
                 event: 'leave_request.approved_hrd',
                 auditable: $updated,
@@ -547,6 +608,316 @@ class LeaveService
 
             return $updated->load(['employee', 'leaveType', 'approver', 'approver1', 'approver2', 'approver3']);
         });
+    }
+
+    /**
+     * Return an application to the employee for revision (Send Back) with comments and release pending quota.
+     */
+    public function returnRequest(
+        int|string $leaveRequestId,
+        int|string $approverId,
+        string $returnReason,
+    ): LeaveRequest {
+        $normalizedReason = trim($returnReason);
+        if ($normalizedReason === '') {
+            throw new DomainException('Komentar/alasan pengembalian revisi wajib diisi.');
+        }
+
+        return DB::transaction(function () use ($leaveRequestId, $approverId, $normalizedReason): LeaveRequest {
+            $leaveRequest = $this->leaveRequestRepository->findWithRelations($leaveRequestId, lockForUpdate: true);
+            if ($leaveRequest === null) {
+                throw new DomainException('Leave request not found.');
+            }
+
+            if (! $leaveRequest->status->isPendingReview()) {
+                throw new DomainException('Hanya pengajuan yang sedang menunggu persetujuan yang dapat dikembalikan untuk revisi.');
+            }
+
+            /** @var User $approver */
+            $approver = User::query()->findOrFail($approverId);
+            $this->assertApproverAuthorized($leaveRequest, $approver);
+
+            $this->releasePendingQuotaIfReserved($leaveRequest);
+
+            $now = CarbonImmutable::now();
+
+            /** @var LeaveRequest $updated */
+            $updated = $this->leaveRequestRepository->update($leaveRequest, [
+                'status' => LeaveRequestStatus::RETURNED->value,
+                'return_reason' => $normalizedReason,
+                'returned_by' => $approver->id,
+                'returned_at' => $now,
+            ]);
+
+            $this->auditLogService->record(
+                event: 'leave_request.returned',
+                auditable: $updated,
+                oldValues: ['status' => $leaveRequest->status->value],
+                newValues: [
+                    'status' => LeaveRequestStatus::RETURNED->value,
+                    'returned_by' => $approver->id,
+                    'return_reason' => $normalizedReason,
+                ],
+                actorId: $approver->id,
+            );
+
+            return $updated->load(['employee', 'leaveType', 'approver', 'approver1', 'approver2', 'approver3', 'returnedByUser']);
+        });
+    }
+
+    /**
+     * Cancel an application by the applicant or HR Admin, releasing any reserved pending quota.
+     */
+    public function cancelRequest(
+        int|string $leaveRequestId,
+        int|string $actorId,
+        ?string $reason = null,
+    ): LeaveRequest {
+        return DB::transaction(function () use ($leaveRequestId, $actorId, $reason): LeaveRequest {
+            $leaveRequest = $this->leaveRequestRepository->findWithRelations($leaveRequestId, lockForUpdate: true);
+            if ($leaveRequest === null) {
+                throw new DomainException('Leave request not found.');
+            }
+
+            if (! in_array($leaveRequest->status, [LeaveRequestStatus::PENDING, LeaveRequestStatus::RETURNED, LeaveRequestStatus::APPROVED_L1, LeaveRequestStatus::APPROVED_L2], true)) {
+                throw new DomainException('Pengajuan yang sudah final (disetujui penuh/ditolak/dibatalkan) tidak dapat dibatalkan.');
+            }
+
+            /** @var User $actor */
+            $actor = User::query()->findOrFail($actorId);
+            $isOwner = $leaveRequest->employee?->user_id !== null && (int) $leaveRequest->employee->user_id === (int) $actor->id;
+            $isHrd = $actor->hasRole([RoleName::HR_ADMIN->value, RoleName::SUPERADMIN->value]);
+
+            if (! $isOwner && ! $isHrd) {
+                throw new DomainException('Anda tidak memiliki izin untuk membatalkan pengajuan ini.');
+            }
+
+            if ($leaveRequest->status !== LeaveRequestStatus::RETURNED) {
+                $this->releasePendingQuotaIfReserved($leaveRequest);
+            }
+
+            $now = CarbonImmutable::now();
+
+            /** @var LeaveRequest $updated */
+            $updated = $this->leaveRequestRepository->update($leaveRequest, [
+                'status' => LeaveRequestStatus::CANCELLED->value,
+                'cancelled_by' => $actor->id,
+                'cancelled_at' => $now,
+                'hrd_other_notes' => $reason !== null && trim($reason) !== '' ? trim($reason) : $leaveRequest->hrd_other_notes,
+            ]);
+
+            $this->auditLogService->record(
+                event: 'leave_request.cancelled',
+                auditable: $updated,
+                oldValues: ['status' => $leaveRequest->status->value],
+                newValues: [
+                    'status' => LeaveRequestStatus::CANCELLED->value,
+                    'cancelled_by' => $actor->id,
+                    'reason' => $reason,
+                ],
+                actorId: $actor->id,
+            );
+
+            return $updated->load(['employee', 'leaveType', 'approver', 'approver1', 'approver2', 'approver3', 'cancelledByUser']);
+        });
+    }
+
+    /**
+     * Resubmit a RETURNED application after employee revises it.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function resubmitRequest(int|string $leaveRequestId, int|string $actorId, array $data): LeaveRequest
+    {
+        return DB::transaction(function () use ($leaveRequestId, $actorId, $data): LeaveRequest {
+            $leaveRequest = $this->leaveRequestRepository->findWithRelations($leaveRequestId, lockForUpdate: true);
+            if ($leaveRequest === null) {
+                throw new DomainException('Leave request not found.');
+            }
+
+            if ($leaveRequest->status !== LeaveRequestStatus::RETURNED) {
+                throw new DomainException('Hanya pengajuan berstatus RETURNED yang dapat diajukan ulang.');
+            }
+
+            /** @var User $actor */
+            $actor = User::query()->findOrFail($actorId);
+            $isOwner = $leaveRequest->employee?->user_id !== null && (int) $leaveRequest->employee->user_id === (int) $actor->id;
+            if (! $isOwner && ! $actor->hasRole([RoleName::HR_ADMIN->value, RoleName::SUPERADMIN->value])) {
+                throw new DomainException('Hanya pemohon atau HRD yang dapat mengajukan ulang revisi.');
+            }
+
+            $startDate = CarbonImmutable::parse((string) ($data['start_date'] ?? $leaveRequest->start_date?->toDateString()));
+            $endDate = CarbonImmutable::parse((string) ($data['end_date'] ?? $leaveRequest->end_date?->toDateString()));
+            $totalDays = isset($data['total_days'])
+                ? (LeaveRequest::normalizeDays((float) $data['total_days']) ?? $leaveRequest->total_days)
+                : $leaveRequest->total_days;
+
+            $leaveBalance = $this->leaveBalanceRepository->findForEmployeeYear(
+                employeeId: $leaveRequest->employee_id,
+                leaveTypeId: $leaveRequest->leave_type_id,
+                year: $startDate->year,
+                lockForUpdate: true,
+            );
+
+            $permitType = $leaveRequest->application_type ?? LeavePermitType::ANNUAL_LEAVE;
+            if ($leaveBalance !== null && ($permitType->deductsAnnualQuota() || (float) $leaveRequest->current_leave_taken > 0)) {
+                $available = $leaveBalance->remainingQuota();
+                if (($leaveBalance->used_quota + $leaveBalance->pending_quota + $totalDays) > $leaveBalance->total_quota) {
+                    throw new DomainException("Saldo cuti tidak mencukupi untuk revisi ({$totalDays} hari).");
+                }
+                $this->leaveBalanceRepository->update($leaveBalance, [
+                    'pending_quota' => $leaveBalance->pending_quota + $totalDays,
+                ]);
+                $data['previous_leave_balance'] = $available;
+                $data['current_leave_taken'] = $totalDays;
+                $data['remaining_leave_balance'] = LeaveRequest::normalizeDays($available - $totalDays);
+            }
+
+            /** @var LeaveRequest $updated */
+            $updated = $this->leaveRequestRepository->update($leaveRequest, [
+                'start_date' => $startDate->toDateString(),
+                'end_date' => $endDate->toDateString(),
+                'start_time' => $data['start_time'] ?? $leaveRequest->start_time,
+                'end_time' => $data['end_time'] ?? $leaveRequest->end_time,
+                'total_days' => $totalDays,
+                'reason' => trim((string) ($data['reason'] ?? $leaveRequest->reason)),
+                'previous_leave_balance' => $data['previous_leave_balance'] ?? $leaveRequest->previous_leave_balance,
+                'current_leave_taken' => $data['current_leave_taken'] ?? $leaveRequest->current_leave_taken,
+                'remaining_leave_balance' => $data['remaining_leave_balance'] ?? $leaveRequest->remaining_leave_balance,
+                'status' => LeaveRequestStatus::PENDING->value,
+                'return_reason' => null,
+            ]);
+
+            $this->auditLogService->record(
+                event: 'leave_request.resubmitted',
+                auditable: $updated,
+                oldValues: ['status' => LeaveRequestStatus::RETURNED->value],
+                newValues: ['status' => LeaveRequestStatus::PENDING->value, 'reason' => $updated->reason],
+                actorId: $actor->id,
+            );
+
+            return $updated->load(['employee', 'leaveType', 'approver', 'approver1', 'approver2', 'approver3']);
+        });
+    }
+
+    private function releasePendingQuotaIfReserved(LeaveRequest $leaveRequest): void
+    {
+        $balanceYear = CarbonImmutable::instance($leaveRequest->start_date)->year;
+        $leaveBalance = $this->leaveBalanceRepository->findForEmployeeYear(
+            employeeId: $leaveRequest->employee_id,
+            leaveTypeId: $leaveRequest->leave_type_id,
+            year: $balanceYear,
+            lockForUpdate: true,
+        );
+
+        $reservedAmount = (float) ($leaveRequest->current_leave_taken ?? $leaveRequest->total_days);
+        if ($leaveBalance !== null && $reservedAmount > 0 && $leaveBalance->pending_quota >= $reservedAmount) {
+            $this->leaveBalanceRepository->update($leaveBalance, [
+                'pending_quota' => max(0, $leaveBalance->pending_quota - $reservedAmount),
+            ]);
+        }
+    }
+
+    /**
+     * Calculate overtime minutes and late-night (22:00-05:00) overtime minutes.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function calculateOvertimeMinutes(string $dateStr, ?string $startTime, ?string $endTime, ?int $explicitMinutes = null): array
+    {
+        if ($startTime === null || $endTime === null || trim($startTime) === '' || trim($endTime) === '') {
+            return [$explicitMinutes ?? 60, 0];
+        }
+
+        $start = CarbonImmutable::parse($dateStr.' '.$startTime);
+        $end = CarbonImmutable::parse($dateStr.' '.$endTime);
+        if ($end->lte($start)) {
+            $end = $end->addDay();
+        }
+
+        $totalMinutes = (int) floor($start->diffInSeconds($end) / 60);
+        $lateNightMinutes = 0;
+
+        // Walk minute-by-minute (bounded <= 24h) to accurately compute 22:00 - 05:00 late-night hours
+        $cursor = $start;
+        $steps = min($totalMinutes, 1440);
+        for ($i = 0; $i < $steps; $i++) {
+            $hour = $cursor->hour;
+            if ($hour >= 22 || $hour < 5) {
+                $lateNightMinutes++;
+            }
+            $cursor = $cursor->addMinute();
+        }
+
+        return [$explicitMinutes ?? $totalMinutes, $lateNightMinutes];
+    }
+
+    private function applyAttendanceSideEffectsOnFinalApproval(LeaveRequest $leaveRequest): void
+    {
+        $permitType = $leaveRequest->application_type;
+        if ($permitType === null || $leaveRequest->employee === null) {
+            return;
+        }
+
+        $employee = $leaveRequest->employee;
+        $dateStr = $leaveRequest->start_date->toDateString();
+
+        if ($permitType === LeavePermitType::OVERTIME) {
+            $otMinutes = (int) ($leaveRequest->overtime_minutes ?? 0);
+            $lateNightMinutes = (int) ($leaveRequest->late_night_overtime_minutes ?? 0);
+
+            $attendance = \App\Modules\Attendance\Models\Attendance::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('date', $dateStr)
+                ->first();
+
+            if ($attendance !== null) {
+                $attendance->update([
+                    'overtime_minutes' => $attendance->overtime_minutes + $otMinutes,
+                    'late_night_overtime_minutes' => $attendance->late_night_overtime_minutes + $lateNightMinutes,
+                ]);
+            } else {
+                $schedule = $this->shiftScheduleService->resolveEffectiveSchedule($employee, CarbonImmutable::parse($dateStr));
+                \App\Modules\Attendance\Models\Attendance::query()->create([
+                    'employee_id' => $employee->id,
+                    'shift_id' => $schedule['shift']?->id ?? \App\Modules\Attendance\Models\Shift::query()->value('id'),
+                    'work_pattern_id' => $schedule['work_pattern']?->id,
+                    'date' => $dateStr,
+                    'overtime_minutes' => $otMinutes,
+                    'late_night_overtime_minutes' => $lateNightMinutes,
+                    'status' => \App\Modules\Attendance\Enums\AttendanceStatus::PRESENT->value,
+                    'source' => 'OVERTIME_REQUEST',
+                ]);
+            }
+        } elseif ($permitType === LeavePermitType::TIMESTAMP_CORRECTION && $leaveRequest->corrected_timestamp !== null) {
+            $punchType = AttendancePunchType::tryFrom((string) ($leaveRequest->correction_punch_type ?? 'CLOCK_IN'))
+                ?? AttendancePunchType::CLOCK_IN;
+
+            $this->fingerprintLogImportService->recordPunch(
+                employee: $employee,
+                punchType: $punchType,
+                punchedAtStr: $leaveRequest->corrected_timestamp->toIso8601String(),
+                source: 'CORRECTION',
+            );
+
+            \App\Modules\Attendance\Models\Attendance::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('date', $dateStr)
+                ->update([
+                    'is_abnormal' => false,
+                    'abnormal_reason' => null,
+                ]);
+        } elseif ($permitType === LeavePermitType::SHIFT_CHANGE && $leaveRequest->requested_work_pattern_id !== null) {
+            $this->shiftScheduleService->overrideSchedule(
+                employeeId: $employee->id,
+                date: $dateStr,
+                workPatternId: (int) $leaveRequest->requested_work_pattern_id,
+                isOffDay: false,
+                source: 'SHIFT_SWAP',
+                notes: 'Disetujui via Pengajuan Perubahan/Tukar Shift #'.$leaveRequest->id,
+                isHolidayOverride: (bool) $leaveRequest->is_special_event_day,
+            );
+        }
     }
 
     /**

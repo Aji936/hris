@@ -34,6 +34,18 @@ class LeaveRequest extends Model
         'start_time',
         'end_time',
         'total_days',
+        'leave_duration_unit',
+        'requested_hours',
+        'overtime_mode',
+        'overtime_minutes',
+        'late_night_overtime_minutes',
+        'correction_punch_type',
+        'original_timestamp',
+        'corrected_timestamp',
+        'original_work_pattern_id',
+        'requested_work_pattern_id',
+        'target_employee_id',
+        'is_special_event_day',
         'reason',
         'attachment_path',
         'previous_leave_balance',
@@ -45,6 +57,11 @@ class LeaveRequest extends Model
         'approved_at',
         'rejection_reason',
         'hrd_other_notes',
+        'return_reason',
+        'returned_by',
+        'returned_at',
+        'cancelled_by',
+        'cancelled_at',
         'applicant_signed_at',
         'approved_1_by',
         'approved_1_at',
@@ -67,9 +84,17 @@ class LeaveRequest extends Model
             'application_type' => LeavePermitType::class,
             'start_date' => 'date',
             'end_date' => 'date',
+            'requested_hours' => 'float',
+            'overtime_minutes' => 'integer',
+            'late_night_overtime_minutes' => 'integer',
+            'original_timestamp' => 'datetime',
+            'corrected_timestamp' => 'datetime',
+            'is_special_event_day' => 'boolean',
             'status' => LeaveRequestStatus::class,
             'is_rejected' => 'boolean',
             'approved_at' => 'datetime',
+            'returned_at' => 'datetime',
+            'cancelled_at' => 'datetime',
             'applicant_signed_at' => 'datetime',
             'approved_1_at' => 'datetime',
             'approved_2_at' => 'datetime',
@@ -83,7 +108,7 @@ class LeaveRequest extends Model
             return null;
         }
 
-        $floatVal = round((float) $value, 1);
+        $floatVal = round((float) $value, 2);
         $intVal = (int) $floatVal;
 
         return abs($floatVal - $intVal) < 0.001 ? $intVal : $floatVal;
@@ -142,5 +167,30 @@ class LeaveRequest extends Model
     public function approver3(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_3_by');
+    }
+
+    public function originalWorkPattern(): BelongsTo
+    {
+        return $this->belongsTo(WorkPattern::class, 'original_work_pattern_id');
+    }
+
+    public function requestedWorkPattern(): BelongsTo
+    {
+        return $this->belongsTo(WorkPattern::class, 'requested_work_pattern_id');
+    }
+
+    public function targetEmployee(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'target_employee_id');
+    }
+
+    public function returnedByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'returned_by');
+    }
+
+    public function cancelledByUser(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cancelled_by');
     }
 }

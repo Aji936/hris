@@ -10,8 +10,19 @@ import {
     type SharedData,
 } from '@/types';
 import { Capacitor } from '@capacitor/core';
-import { Head, router, usePage } from '@inertiajs/react';
-import { AlertCircle, CheckCircle2, Clock, Info, LogIn, LogOut, MapPin, Timer } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import {
+    AlertCircle,
+    CalendarClock,
+    CheckCircle2,
+    Clock,
+    Coffee,
+    Info,
+    LogIn,
+    LogOut,
+    MapPin,
+    Timer,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -161,6 +172,10 @@ export default function AttendanceIndex({
     employee,
     todayAttendance,
     monthlyRecords,
+    upcomingSchedules = [],
+    todayLogs = [],
+    monthlyHolidays = [],
+    canManageAttendance = false,
     currentMonthLabel,
     serverTime,
 }: AttendanceProps) {
@@ -237,16 +252,27 @@ export default function AttendanceIndex({
                         </p>
                     </div>
                     {employee && (
-                        <div className="text-sm sm:text-right">
-                            <p className="font-medium">{employee.full_name}</p>
-                            <p className="text-muted-foreground text-xs">
-                                {employee.employee_code}
-                                {employee.position_title ? ` • ${employee.position_title}` : ''}
-                            </p>
-                            <p className="text-muted-foreground text-xs">
-                                {employee.phone_number ? `${employee.phone_number} • ` : ''}
-                                {employee.marital_status ?? 'SINGLE'} ({employee.dependents_count ?? 0} dependents)
-                            </p>
+                        <div className="flex flex-col gap-2 text-sm sm:items-end sm:text-right">
+                            <div>
+                                <p className="font-medium">{employee.full_name}</p>
+                                <p className="text-muted-foreground text-xs">
+                                    {employee.employee_code}
+                                    {employee.position_title ? ` • ${employee.position_title}` : ''}
+                                </p>
+                                <p className="text-muted-foreground text-xs">
+                                    Kategori: <strong>{employee.work_category ?? 'NON_SHIFT'}</strong>
+                                </p>
+                            </div>
+                            {canManageAttendance && (
+                                <div className="flex flex-wrap gap-2">
+                                    <Button asChild size="sm" variant="outline" className="min-h-8 text-xs">
+                                        <Link href="/attendance/schedules">Pola Kerja &amp; Shift</Link>
+                                    </Button>
+                                    <Button asChild size="sm" variant="outline" className="min-h-8 text-xs">
+                                        <Link href="/attendance/admin">Admin Sidik Jari</Link>
+                                    </Button>
+                                </div>
+                            )}
                         </div>
                     )}
                 </div>
@@ -371,6 +397,59 @@ export default function AttendanceIndex({
                                         {isSubmitting && hasClockedIn && !hasClockedOut ? 'Recording...' : 'Clock Out'}
                                     </Button>
                                 </div>
+
+                                <div className="grid grid-cols-2 gap-2 border-t pt-3">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isSubmitting || !hasClockedIn || Boolean(todayAttendance?.break_start_at)}
+                                        onClick={() =>
+                                            router.post('/attendance/punch', { punch_type: 'BREAK_START' }, { preserveScroll: true })
+                                        }
+                                        className="min-h-9 text-xs"
+                                    >
+                                        <Coffee className="size-3.5" />
+                                        Mulai Istirahat
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={isSubmitting || !todayAttendance?.break_start_at || Boolean(todayAttendance?.break_end_at)}
+                                        onClick={() =>
+                                            router.post('/attendance/punch', { punch_type: 'BREAK_END' }, { preserveScroll: true })
+                                        }
+                                        className="min-h-9 text-xs"
+                                    >
+                                        <Coffee className="size-3.5" />
+                                        Selesai Istirahat
+                                    </Button>
+                                </div>
+
+                                {todayAttendance && (
+                                    <div className="flex items-center justify-between rounded-lg border bg-emerald-500/[0.04] p-2.5 text-xs">
+                                        <span>
+                                            {todayAttendance.is_confirmed_by_employee
+                                                ? 'Kehadiran hari ini sudah Anda konfirmasi.'
+                                                : 'Konfirmasi kebenaran waktu kehadiran hari ini:'}
+                                        </span>
+                                        {todayAttendance.is_confirmed_by_employee ? (
+                                            <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 text-emerald-700">
+                                                Terkonfirmasi
+                                            </Badge>
+                                        ) : (
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                className="min-h-8"
+                                                onClick={() => router.post(`/attendance/${todayAttendance.id}/confirm`, {}, { preserveScroll: true })}
+                                            >
+                                                Konfirmasi
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
                             </CardContent>
                         </Card>
 
@@ -439,12 +518,13 @@ export default function AttendanceIndex({
                                         <th className="px-4 py-3">Work Duration</th>
                                         <th className="px-4 py-3">Late</th>
                                         <th className="px-4 py-3">Status</th>
+                                        <th className="px-4 py-3 text-right">Konfirmasi</th>
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y">
                                     {monthlyRecords.length === 0 ? (
                                         <tr>
-                                            <td colSpan={6} className="text-muted-foreground px-4 py-8 text-center">
+                                            <td colSpan={7} className="text-muted-foreground px-4 py-8 text-center">
                                                 No attendance records recorded for {currentMonthLabel}.
                                             </td>
                                         </tr>
@@ -469,6 +549,21 @@ export default function AttendanceIndex({
                                                         {record.status}
                                                     </Badge>
                                                 </td>
+                                                <td className="px-4 py-3 text-right whitespace-nowrap">
+                                                    {record.is_confirmed_by_employee ? (
+                                                        <Badge variant="secondary">Confirmed</Badge>
+                                                    ) : (
+                                                        <Button
+                                                            type="button"
+                                                            size="sm"
+                                                            variant="outline"
+                                                            className="min-h-8 text-xs"
+                                                            onClick={() => router.post(`/attendance/${record.id}/confirm`, {}, { preserveScroll: true })}
+                                                        >
+                                                            Konfirmasi
+                                                        </Button>
+                                                    )}
+                                                </td>
                                             </tr>
                                         ))
                                     )}
@@ -477,6 +572,49 @@ export default function AttendanceIndex({
                         </div>
                     </CardContent>
                 </Card>
+
+                {(upcomingSchedules.length > 0 || todayLogs.length > 0 || monthlyHolidays.length > 0) && (
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                        {upcomingSchedules.length > 0 && (
+                            <Card>
+                                <CardHeader className="p-4">
+                                    <CardTitle className="flex items-center gap-2 text-base">
+                                        <CalendarClock className="size-4" />
+                                        Jadwal Shift 14 Hari Ke Depan
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="divide-y p-0 border-t">
+                                    {upcomingSchedules.slice(0, 7).map((s) => (
+                                        <div key={s.id} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                                            <span className="font-mono font-medium">{s.schedule_date}</span>
+                                            <Badge variant={s.is_off_day ? 'secondary' : 'outline'}>
+                                                {s.is_off_day ? 'OFF / LIBUR' : s.work_pattern_name}
+                                            </Badge>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                        )}
+                        {monthlyHolidays.length > 0 && (
+                            <Card>
+                                <CardHeader className="p-4">
+                                    <CardTitle className="text-base">Kalender Perusahaan Bulan Ini</CardTitle>
+                                </CardHeader>
+                                <CardContent className="divide-y p-0 border-t">
+                                    {monthlyHolidays.map((h) => (
+                                        <div key={h.date} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                                            <div>
+                                                <p className="font-medium">{h.title}</p>
+                                                <p className="text-muted-foreground font-mono">{h.date}</p>
+                                            </div>
+                                            <Badge variant="outline">{h.day_type_label}</Badge>
+                                        </div>
+                                    ))}
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
+                )}
             </div>
         </AppLayout>
     );

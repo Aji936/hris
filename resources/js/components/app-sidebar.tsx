@@ -12,7 +12,18 @@ import {
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
-import { CalendarDays, Clock, Landmark, LayoutGrid, LogOut, Megaphone, ReceiptText, Users } from 'lucide-react';
+import {
+    CalendarClock,
+    CalendarDays,
+    ClipboardCheck,
+    Clock,
+    Landmark,
+    LayoutGrid,
+    LogOut,
+    Megaphone,
+    ReceiptText,
+    Users,
+} from 'lucide-react';
 import AppLogo from './app-logo';
 
 const essNavItems: NavItem[] = [
@@ -49,6 +60,18 @@ export function AppSidebar() {
     const cleanup = useMobileNavigation();
 
     const hrAdminNavItems: NavItem[] = [];
+    if (permissions.includes('attendance.view') || permissions.includes('attendance.manage')) {
+        hrAdminNavItems.push({
+            title: 'Kehadiran & Sidik Jari',
+            url: '/attendance/admin',
+            icon: ClipboardCheck,
+        });
+        hrAdminNavItems.push({
+            title: 'Pola Kerja & Shift',
+            url: '/attendance/schedules',
+            icon: CalendarClock,
+        });
+    }
     if (permissions.includes('employee.view')) {
         hrAdminNavItems.push({
             title: 'Employee & Master Data',

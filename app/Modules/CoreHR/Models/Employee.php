@@ -6,9 +6,12 @@ namespace App\Modules\CoreHR\Models;
 
 use App\Models\User;
 use App\Modules\Attendance\Models\Attendance;
+use App\Modules\Attendance\Models\AttendanceLog;
 use App\Modules\Attendance\Models\LeaveBalance;
 use App\Modules\Attendance\Models\LeaveRequest;
 use App\Modules\Attendance\Models\Shift;
+use App\Modules\Attendance\Models\ShiftSchedule;
+use App\Modules\Attendance\Models\WorkPattern;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
 use App\Modules\CoreHR\Enums\MaritalStatus;
 use App\Modules\Payroll\Models\EmployeeSalary;
@@ -35,6 +38,7 @@ class Employee extends Model
     protected $fillable = [
         'user_id',
         'employee_code',
+        'fingerprint_pin',
         'full_name',
         'date_of_birth',
         'retirement_date',
@@ -45,6 +49,8 @@ class Employee extends Model
         'department_id',
         'position_id',
         'shift_id',
+        'work_category',
+        'work_pattern_id',
         'manager_id',
         'join_date',
         'status',
@@ -150,6 +156,21 @@ class Employee extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(Shift::class, 'shift_id');
+    }
+
+    public function workPattern(): BelongsTo
+    {
+        return $this->belongsTo(WorkPattern::class, 'work_pattern_id');
+    }
+
+    public function shiftSchedules(): HasMany
+    {
+        return $this->hasMany(ShiftSchedule::class, 'employee_id');
+    }
+
+    public function attendanceLogs(): HasMany
+    {
+        return $this->hasMany(AttendanceLog::class, 'employee_id');
     }
 
     public function manager(): BelongsTo

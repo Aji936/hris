@@ -24,7 +24,7 @@ import {
     type LeaveRequestStatusValue,
     type SharedData,
 } from '@/types';
-import { Head, useForm, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     CalendarPlus,
@@ -37,8 +37,10 @@ import {
     Paperclip,
     Pencil,
     Printer,
+    RotateCcw,
     Sparkles,
     Users,
+    XCircle,
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
@@ -131,11 +133,17 @@ const APPLICATION_TYPES: Array<{
     usesTime: boolean;
 }> = [
     { value: 'SICK', label: '1. Sick', sublabel: 'Sakit (Surat Dokter)', usesTime: false },
-    { value: 'SPECIAL_PERMISSION', label: '2. Special Permission', sublabel: 'Izin Khusus', usesTime: false },
-    { value: 'ANNUAL_LEAVE', label: '3. Annual Leave', sublabel: 'Cuti Tahunan', usesTime: false },
+    { value: 'SPECIAL_PERMISSION', label: '2. Special Permission', sublabel: 'Cuti / Izin Khusus', usesTime: false },
+    { value: 'ANNUAL_LEAVE', label: '3. Annual Leave', sublabel: 'Cuti Tahunan / Berbayar', usesTime: false },
     { value: 'LATE_COMING', label: '4. Late Coming', sublabel: 'Datang Terlambat', usesTime: true },
     { value: 'EARLY_LEAVING', label: '5. Early Leaving', sublabel: 'Pulang Awal', usesTime: true },
     { value: 'NO_ABSENT_RECORD', label: '6. No Absent Record', sublabel: 'Lupa Absen', usesTime: true },
+    { value: 'OVERTIME', label: '7. Overtime', sublabel: 'Permintaan Lembur', usesTime: true },
+    { value: 'TIMESTAMP_CORRECTION', label: '8. Time Correction', sublabel: 'Koreksi Cap Waktu', usesTime: false },
+    { value: 'SHIFT_CHANGE', label: '9. Shift Change', sublabel: 'Perubahan / Tukar Shift', usesTime: false },
+    { value: 'ABSENCE_PERMIT', label: '10. Absence Permit', sublabel: 'Izin Tidak Hadir', usesTime: false },
+    { value: 'HOLIDAY_WORK', label: '11. Holiday Work', sublabel: 'Kerja di Hari Libur', usesTime: true },
+    { value: 'COMPENSATORY_LEAVE', label: '12. Compensatory', sublabel: 'Cuti Kompensasi (Day-Off)', usesTime: false },
 ];
 
 type LeaveFormState = {
@@ -146,6 +154,16 @@ type LeaveFormState = {
     start_time: string;
     end_time: string;
     use_half_day: boolean;
+    leave_duration_unit: 'FULL_DAY' | 'HALF_DAY' | 'HOURLY';
+    requested_hours: string;
+    overtime_mode: 'PRE_APPLICATION' | 'POST_APPLICATION';
+    correction_punch_type: 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END';
+    original_timestamp: string;
+    corrected_timestamp: string;
+    original_work_pattern_id: string;
+    requested_work_pattern_id: string;
+    target_employee_id: string;
+    is_special_event_day: boolean;
     reason: string;
     attachment: File | null;
 };
@@ -157,6 +175,7 @@ type ApprovalReviewFormState = {
     remaining_leave_balance: string;
     is_rejected: boolean;
     rejection_reason: string;
+    return_reason: string;
     hrd_other_notes: string;
 };
 
@@ -181,6 +200,7 @@ function getLeaveStatusBadgeClass(status: LeaveRequestStatusValue): string {
         case 'APPROVED_L2':
             return 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-400';
         case 'PENDING':
+        case 'RETURNED':
             return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400';
         case 'REJECTED':
             return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-400';
@@ -212,6 +232,8 @@ export default function LeaveIndex({
     leaveBalances,
     employeeLeaveBalances = [],
     leaveTypes,
+    workPatterns = [],
+    colleagueOptions = [],
     leaveRequests,
 }: LeaveBalanceProps) {
     const page = usePage<SharedData>();
@@ -225,6 +247,7 @@ export default function LeaveIndex({
     const [selectedRequest, setSelectedRequest] = useState<LeaveRequestItem | null>(null);
     const [editingBalanceRow, setEditingBalanceRow] = useState<EmployeeLeaveBalanceRow | null>(null);
     const [isBulkModalOpen, setIsBulkModalOpen] = useState<boolean>(false);
+    const [resubmitReason, setResubmitReason] = useState<string>('');
 
     const findMatchingLeaveTypeId = (appType: LeavePermitTypeValue): string => {
         const preferredCode = appType === 'ANNUAL_LEAVE' ? 'ANNUAL' : appType;
@@ -242,6 +265,16 @@ export default function LeaveIndex({
         start_time: '',
         end_time: '',
         use_half_day: false,
+        leave_duration_unit: 'FULL_DAY',
+        requested_hours: '2',
+        overtime_mode: 'PRE_APPLICATION',
+        correction_punch_type: 'CLOCK_IN',
+        original_timestamp: `${todayDate}T07:30`,
+        corrected_timestamp: `${todayDate}T07:25`,
+        original_work_pattern_id: workPatterns[0] ? String(workPatterns[0].id) : '',
+        requested_work_pattern_id: workPatterns[1] ? String(workPatterns[1].id) : workPatterns[0] ? String(workPatterns[0].id) : '',
+        target_employee_id: '',
+        is_special_event_day: false,
         reason: '',
         attachment: null,
     });
@@ -253,6 +286,7 @@ export default function LeaveIndex({
         remaining_leave_balance: '11',
         is_rejected: false,
         rejection_reason: '',
+        return_reason: '',
         hrd_other_notes: '',
     });
 
@@ -303,10 +337,20 @@ export default function LeaveIndex({
         form.transform((data) => {
             const payload: Record<string, unknown> = {
                 ...data,
+                original_work_pattern_id: data.original_work_pattern_id ? Number(data.original_work_pattern_id) : null,
+                requested_work_pattern_id: data.requested_work_pattern_id ? Number(data.requested_work_pattern_id) : null,
+                target_employee_id: data.target_employee_id ? Number(data.target_employee_id) : null,
+                requested_hours: data.leave_duration_unit === 'HOURLY' ? Number(data.requested_hours || 1) : null,
             };
 
-            if (supportsHalfDay && data.use_half_day && data.start_date === data.end_date) {
+            if (data.application_type === 'ANNUAL_LEAVE' && data.leave_duration_unit === 'HOURLY') {
+                payload.total_days = Number((Number(data.requested_hours || 1) / 8).toFixed(2));
+            } else if (
+                (supportsHalfDay && data.use_half_day && data.start_date === data.end_date) ||
+                (data.application_type === 'ANNUAL_LEAVE' && data.leave_duration_unit === 'HALF_DAY')
+            ) {
                 payload.total_days = 0.5;
+                payload.leave_duration_unit = 'HALF_DAY';
             }
 
             return payload;
@@ -324,6 +368,7 @@ export default function LeaveIndex({
 
     const openReviewModal = (reqItem: LeaveRequestItem): void => {
         setSelectedRequest(reqItem);
+        setResubmitReason(reqItem.reason);
         const liveEmpRow = employeeLeaveBalances.find((row) => row.employee_id === reqItem.employee_id);
         const liveAvailableBeforeRequest = liveEmpRow
             ? Math.max(0, liveEmpRow.total_quota - liveEmpRow.used_quota)
@@ -343,6 +388,7 @@ export default function LeaveIndex({
             remaining_leave_balance: String(remBal),
             is_rejected: Boolean(reqItem.is_rejected),
             rejection_reason: reqItem.rejection_reason ?? '',
+            return_reason: reqItem.return_reason ?? '',
             hrd_other_notes: reqItem.hrd_other_notes ?? '',
         });
         reviewForm.clearErrors();
@@ -601,7 +647,157 @@ export default function LeaveIndex({
                                         </div>
                                     )}
 
-                                    {['LATE_COMING', 'EARLY_LEAVING', 'ANNUAL_LEAVE'].includes(
+                                    {form.data.application_type === 'ANNUAL_LEAVE' && (
+                                        <div className="bg-muted/30 grid grid-cols-1 gap-2.5 rounded-lg border p-2.5 text-xs sm:grid-cols-2">
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Mode Durasi Cuti Tahunan</Label>
+                                                <select
+                                                    value={form.data.leave_duration_unit}
+                                                    onChange={(e) => {
+                                                        const unit = e.target.value as 'FULL_DAY' | 'HALF_DAY' | 'HOURLY';
+                                                        form.setData((s) => ({
+                                                            ...s,
+                                                            leave_duration_unit: unit,
+                                                            use_half_day: unit === 'HALF_DAY',
+                                                        }));
+                                                    }}
+                                                    className="border-input bg-background flex h-9 w-full rounded-md border px-2.5 text-xs sm:text-sm"
+                                                >
+                                                    <option value="FULL_DAY">Penuh (1+ Hari)</option>
+                                                    <option value="HALF_DAY">Setengah Hari (0,5 Hari)</option>
+                                                    <option value="HOURLY">Per Jam (Hourly)</option>
+                                                </select>
+                                            </div>
+                                            {form.data.leave_duration_unit === 'HOURLY' && (
+                                                <div className="grid gap-1">
+                                                    <Label className="text-xs">Jumlah Jam (8 jam = 1 hari)</Label>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.5"
+                                                        min="0.5"
+                                                        max="8"
+                                                        value={form.data.requested_hours}
+                                                        onChange={(e) => form.setData('requested_hours', e.target.value)}
+                                                    />
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {form.data.application_type === 'OVERTIME' && (
+                                        <div className="grid gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/[0.04] p-2.5 text-xs">
+                                            <Label className="text-xs font-semibold">Mode Pengajuan Lembur</Label>
+                                            <select
+                                                value={form.data.overtime_mode}
+                                                onChange={(e) =>
+                                                    form.setData('overtime_mode', e.target.value as 'PRE_APPLICATION' | 'POST_APPLICATION')
+                                                }
+                                                className="border-input bg-background flex h-9 w-full rounded-md border px-2.5 text-xs sm:text-sm"
+                                            >
+                                                <option value="PRE_APPLICATION">Pra-Aplikasi (Diajukan Sebelum Kerja Lembur)</option>
+                                                <option value="POST_APPLICATION">Pasca-Aplikasi (Diajukan Setelah Kerja Lembur)</option>
+                                            </select>
+                                        </div>
+                                    )}
+
+                                    {form.data.application_type === 'TIMESTAMP_CORRECTION' && (
+                                        <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/[0.04] p-2.5 text-xs sm:grid-cols-3">
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Jenis Stempel</Label>
+                                                <select
+                                                    value={form.data.correction_punch_type}
+                                                    onChange={(e) =>
+                                                        form.setData(
+                                                            'correction_punch_type',
+                                                            e.target.value as 'CLOCK_IN' | 'CLOCK_OUT' | 'BREAK_START' | 'BREAK_END',
+                                                        )
+                                                    }
+                                                    className="border-input bg-background flex h-9 w-full rounded-md border px-2 text-xs"
+                                                >
+                                                    <option value="CLOCK_IN">Masuk (Clock In)</option>
+                                                    <option value="CLOCK_OUT">Keluar (Clock Out)</option>
+                                                    <option value="BREAK_START">Mulai Istirahat</option>
+                                                    <option value="BREAK_END">Selesai Istirahat</option>
+                                                </select>
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Waktu Sebelum Koreksi</Label>
+                                                <Input
+                                                    type="datetime-local"
+                                                    value={form.data.original_timestamp}
+                                                    onChange={(e) => form.setData('original_timestamp', e.target.value)}
+                                                />
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Waktu Sesudah Koreksi</Label>
+                                                <Input
+                                                    type="datetime-local"
+                                                    value={form.data.corrected_timestamp}
+                                                    onChange={(e) => form.setData('corrected_timestamp', e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {form.data.application_type === 'SHIFT_CHANGE' && (
+                                        <div className="grid grid-cols-1 gap-2.5 rounded-lg border border-sky-500/30 bg-sky-500/[0.04] p-2.5 text-xs sm:grid-cols-2">
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Jadwal Shift Semula</Label>
+                                                <select
+                                                    value={form.data.original_work_pattern_id}
+                                                    onChange={(e) => form.setData('original_work_pattern_id', e.target.value)}
+                                                    className="border-input bg-background flex h-9 w-full rounded-md border px-2 text-xs"
+                                                >
+                                                    {workPatterns.map((wp) => (
+                                                        <option key={wp.id} value={wp.id}>
+                                                            {wp.code} — {wp.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Jadwal Shift Baru / Tujuan</Label>
+                                                <select
+                                                    value={form.data.requested_work_pattern_id}
+                                                    onChange={(e) => form.setData('requested_work_pattern_id', e.target.value)}
+                                                    className="border-input bg-background flex h-9 w-full rounded-md border px-2 text-xs"
+                                                >
+                                                    {workPatterns.map((wp) => (
+                                                        <option key={wp.id} value={wp.id}>
+                                                            {wp.code} — {wp.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="grid gap-1">
+                                                <Label className="text-xs">Tukar Dengan Rekan (Opsional)</Label>
+                                                <select
+                                                    value={form.data.target_employee_id}
+                                                    onChange={(e) => form.setData('target_employee_id', e.target.value)}
+                                                    className="border-input bg-background flex h-9 w-full rounded-md border px-2 text-xs"
+                                                >
+                                                    <option value="">-- Perubahan Shift Pribadi --</option>
+                                                    {colleagueOptions.map((c) => (
+                                                        <option key={c.id} value={c.id}>
+                                                            {c.employee_code} — {c.full_name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="flex items-center space-x-2 pt-4">
+                                                <Checkbox
+                                                    id="special_event_day"
+                                                    checked={form.data.is_special_event_day}
+                                                    onCheckedChange={(chk) => form.setData('is_special_event_day', Boolean(chk))}
+                                                />
+                                                <Label htmlFor="special_event_day" className="text-xs">
+                                                    Hari Kerja Acara Khusus (Event)
+                                                </Label>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {['LATE_COMING', 'EARLY_LEAVING'].includes(
                                         form.data.application_type,
                                     ) &&
                                         form.data.start_date === form.data.end_date && (
@@ -1363,7 +1559,70 @@ export default function LeaveIndex({
                                     <p className="text-muted-foreground">Reason / Contents</p>
                                     <p className="mt-0.5 text-xs font-medium sm:text-sm">{selectedRequest.reason}</p>
                                 </div>
+
+                                {selectedRequest.application_type === 'OVERTIME' && (
+                                    <div className="border-t pt-2 text-xs sm:col-span-2">
+                                        <p className="font-semibold text-indigo-700 dark:text-indigo-300">
+                                            Lembur ({selectedRequest.overtime_mode === 'POST_APPLICATION' ? 'Pasca-Aplikasi' : 'Pra-Aplikasi'}):{' '}
+                                            {selectedRequest.overtime_minutes ?? 0} menit (Larut Malam 22:00–05:00:{' '}
+                                            {selectedRequest.late_night_overtime_minutes ?? 0} menit)
+                                        </p>
+                                    </div>
+                                )}
+
+                                {selectedRequest.application_type === 'TIMESTAMP_CORRECTION' && (
+                                    <div className="border-t pt-2 text-xs sm:col-span-2">
+                                        <p className="font-semibold text-amber-700 dark:text-amber-300">
+                                            Koreksi Stempel ({selectedRequest.correction_punch_type}): Sebelum{' '}
+                                            <span className="font-mono">{selectedRequest.original_timestamp ?? '-'}</span> → Sesudah{' '}
+                                            <span className="font-mono">{selectedRequest.corrected_timestamp ?? '-'}</span>
+                                        </p>
+                                    </div>
+                                )}
+
+                                {selectedRequest.application_type === 'SHIFT_CHANGE' && (
+                                    <div className="border-t pt-2 text-xs sm:col-span-2">
+                                        <p className="font-semibold text-sky-700 dark:text-sky-300">
+                                            Perubahan Shift: {selectedRequest.original_work_pattern?.name ?? '-'} →{' '}
+                                            {selectedRequest.requested_work_pattern?.name ?? '-'}
+                                            {selectedRequest.target_employee && ` (Tukar dengan ${selectedRequest.target_employee.full_name})`}
+                                        </p>
+                                    </div>
+                                )}
+
+                                {selectedRequest.return_reason && (
+                                    <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-xs sm:col-span-2">
+                                        <p className="font-semibold text-amber-800 dark:text-amber-300">
+                                            Dikembalikan untuk Revisi:
+                                        </p>
+                                        <p>{selectedRequest.return_reason}</p>
+                                    </div>
+                                )}
                             </div>
+
+                            {selectedRequest.status === 'RETURNED' && (
+                                <div className="rounded-lg border border-amber-500/40 bg-amber-500/[0.04] p-3 text-xs space-y-2">
+                                    <Label className="font-semibold">Revisi Alasan &amp; Kirim Ulang</Label>
+                                    <Input
+                                        value={resubmitReason}
+                                        onChange={(e) => setResubmitReason(e.target.value)}
+                                        placeholder="Perbarui keterangan revisi..."
+                                    />
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={() =>
+                                            router.post(
+                                                `/attendance/leave-requests/${selectedRequest.id}/resubmit`,
+                                                { reason: resubmitReason },
+                                                { preserveScroll: true, onSuccess: () => setSelectedRequest(null) },
+                                            )
+                                        }
+                                    >
+                                        Kirim Ulang Revisi
+                                    </Button>
+                                </div>
+                            )}
 
                             {/* Calculation of Leave (Fill by HRD) */}
                             <div className="rounded-lg border p-3 sm:p-4">
@@ -1475,6 +1734,39 @@ export default function LeaveIndex({
                                             placeholder="Catatan tambahan HRD / Lain-lain..."
                                         />
                                     </div>
+
+                                    {canApprove && ['PENDING', 'APPROVED_L1', 'APPROVED_L2'].includes(selectedRequest.status) && (
+                                        <div className="grid gap-1 border-t pt-2">
+                                            <Label htmlFor="return_reason_inp" className="text-xs">
+                                                Komentar Pengembalian Revisi (Send Back — Opsional jika Return)
+                                            </Label>
+                                            <div className="flex flex-col gap-2 sm:flex-row">
+                                                <Input
+                                                    id="return_reason_inp"
+                                                    value={reviewForm.data.return_reason}
+                                                    onChange={(e) => reviewForm.setData('return_reason', e.target.value)}
+                                                    placeholder="Tuliskan catatan revisi untuk pemohon..."
+                                                    className="text-sm"
+                                                />
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={reviewForm.processing || !reviewForm.data.return_reason.trim()}
+                                                    onClick={() =>
+                                                        router.post(
+                                                            `/attendance/leave-requests/${selectedRequest.id}/return`,
+                                                            { return_reason: reviewForm.data.return_reason },
+                                                            { preserveScroll: true, onSuccess: () => setSelectedRequest(null) },
+                                                        )
+                                                    }
+                                                >
+                                                    <RotateCcw className="size-3.5" />
+                                                    Kembalikan Revisi
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -1547,16 +1839,37 @@ export default function LeaveIndex({
                             <LeavePermitNotesBlock />
 
                             <DialogFooter className="sticky bottom-0 z-10 flex flex-col gap-2 border-t bg-white pt-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between dark:bg-slate-950">
-                                <Button asChild variant="outline" size="sm" className="min-h-9 w-full sm:w-auto">
-                                    <a
-                                        href={`/attendance/leave-permits/${selectedRequest.id}/print`}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                    >
-                                        <Printer className="size-4" />
-                                        Cetak / Unduh Formulir PDF
-                                    </a>
-                                </Button>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button asChild variant="outline" size="sm" className="min-h-9 w-full sm:w-auto">
+                                        <a
+                                            href={`/attendance/leave-permits/${selectedRequest.id}/print`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >
+                                            <Printer className="size-4" />
+                                            Cetak / Unduh Formulir PDF
+                                        </a>
+                                    </Button>
+
+                                    {['PENDING', 'RETURNED', 'APPROVED_L1', 'APPROVED_L2'].includes(selectedRequest.status) && (
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="text-destructive min-h-9"
+                                            onClick={() =>
+                                                router.post(
+                                                    `/attendance/leave-requests/${selectedRequest.id}/cancel`,
+                                                    { reason: 'Dibatalkan oleh pemohon/HRD' },
+                                                    { preserveScroll: true, onSuccess: () => setSelectedRequest(null) },
+                                                )
+                                            }
+                                        >
+                                            <XCircle className="size-4" />
+                                            Batalkan Pengajuan
+                                        </Button>
+                                    )}
+                                </div>
 
                                 {canApprove &&
                                     ['PENDING', 'APPROVED_L1', 'APPROVED_L2'].includes(selectedRequest.status) && (

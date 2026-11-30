@@ -23,9 +23,12 @@ class Attendance extends Model
     protected $fillable = [
         'employee_id',
         'shift_id',
+        'work_pattern_id',
         'date',
         'clock_in',
         'clock_out',
+        'break_start_at',
+        'break_end_at',
         'clock_in_ip',
         'clock_out_ip',
         'clock_in_location',
@@ -33,7 +36,15 @@ class Attendance extends Model
         'late_minutes',
         'early_leave_minutes',
         'work_duration_minutes',
+        'overtime_minutes',
+        'late_night_overtime_minutes',
         'status',
+        'is_abnormal',
+        'abnormal_reason',
+        'source',
+        'is_confirmed_by_employee',
+        'confirmed_at',
+        'is_locked',
         'notes',
         'created_by',
         'updated_by',
@@ -48,10 +59,18 @@ class Attendance extends Model
             'date' => 'date',
             'clock_in' => 'datetime',
             'clock_out' => 'datetime',
+            'break_start_at' => 'datetime',
+            'break_end_at' => 'datetime',
             'late_minutes' => 'integer',
             'early_leave_minutes' => 'integer',
             'work_duration_minutes' => 'integer',
+            'overtime_minutes' => 'integer',
+            'late_night_overtime_minutes' => 'integer',
             'status' => AttendanceStatus::class,
+            'is_abnormal' => 'boolean',
+            'is_confirmed_by_employee' => 'boolean',
+            'confirmed_at' => 'datetime',
+            'is_locked' => 'boolean',
         ];
     }
 
@@ -68,5 +87,10 @@ class Attendance extends Model
     public function shift(): BelongsTo
     {
         return $this->belongsTo(Shift::class, 'shift_id');
+    }
+
+    public function workPattern(): BelongsTo
+    {
+        return $this->belongsTo(WorkPattern::class, 'work_pattern_id');
     }
 }

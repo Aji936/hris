@@ -212,10 +212,15 @@
                     </tr>
                 </thead>
                 <tbody>
+                    @php
+                        $prevBalDisplay = isset($previousBalance) ? $previousBalance : ($application->previous_leave_balance ?? 0);
+                        $takenDisplay = isset($takenDays) ? $takenDays : ($application->current_leave_taken ?? $application->total_days);
+                        $remBalDisplay = isset($remainingBalance) ? $remainingBalance : ($application->remaining_leave_balance ?? 0);
+                    @endphp
                     <tr>
-                        <td><strong>{{ $application->previous_leave_balance ?? '-' }}</strong> hari</td>
-                        <td><strong>{{ $application->current_leave_taken ?? $application->total_days }}</strong> hari</td>
-                        <td><strong>{{ $application->remaining_leave_balance ?? '-' }}</strong> hari</td>
+                        <td><strong>{{ $prevBalDisplay }}</strong> Hari / Days</td>
+                        <td><strong>{{ $takenDisplay }}</strong> Hari / Days</td>
+                        <td><strong>{{ $remBalDisplay }}</strong> Hari / Days</td>
                     </tr>
                 </tbody>
             </table>
