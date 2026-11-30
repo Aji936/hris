@@ -20,6 +20,7 @@ import {
     CalendarDays,
     ClipboardCheck,
     Clock,
+    Fingerprint,
     Inbox,
     Landmark,
     LayoutGrid,
@@ -92,6 +93,11 @@ export function AppSidebar() {
             title: 'Pola Kerja & Shift',
             url: '/attendance/schedules',
             icon: CalendarClock,
+        });
+        hrAdminNavItems.push({
+            title: 'Terminal Fingerprint',
+            url: '/attendance/devices',
+            icon: Fingerprint,
         });
     }
     if (permissions.includes('employee.view')) {

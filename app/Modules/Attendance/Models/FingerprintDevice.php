@@ -21,9 +21,12 @@ class FingerprintDevice extends Model
         'location',
         'ip_address',
         'port',
+        'comm_key',
+        'protocol',
         'serial_number',
         'connection_status',
         'last_synced_at',
+        'last_status',
         'is_active',
         'created_by',
         'updated_by',
@@ -36,9 +39,15 @@ class FingerprintDevice extends Model
     {
         return [
             'port' => 'integer',
+            'comm_key' => 'integer',
             'last_synced_at' => 'datetime',
             'is_active' => 'boolean',
         ];
+    }
+
+    public function rawLogs(): HasMany
+    {
+        return $this->hasMany(AttendanceRawLog::class, 'device_id');
     }
 
     public function logs(): HasMany

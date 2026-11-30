@@ -33,17 +33,24 @@ class FingerprintLogImportService
         return DB::transaction(function () use ($data, $device): FingerprintDevice {
             $oldValues = $device?->toArray();
 
+            $code = ! empty($data['code'])
+                ? strtoupper(trim((string) $data['code']))
+                : 'FP-'.strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', (string) $data['name']) ?: 'DEV', 0, 8)).'-'.random_int(10, 99);
+
             /** @var FingerprintDevice $saved */
             $saved = FingerprintDevice::query()->updateOrCreate(
-                ['code' => strtoupper(trim((string) $data['code']))],
+                ['code' => $code],
                 [
                     'name' => trim((string) $data['name']),
                     'location' => trim((string) $data['location']),
                     'ip_address' => $data['ip_address'] ?? null,
                     'port' => isset($data['port']) ? (int) $data['port'] : 4370,
+                    'comm_key' => isset($data['comm_key']) ? (int) $data['comm_key'] : ($device?->comm_key ?? 0),
+                    'protocol' => (string) ($data['protocol'] ?? ($device?->protocol ?? 'ZK_TCP')),
                     'serial_number' => $data['serial_number'] ?? null,
                     'connection_status' => (string) ($data['connection_status'] ?? 'ONLINE'),
                     'last_synced_at' => $data['last_synced_at'] ?? ($device?->last_synced_at ?? now()),
+                    'last_status' => $data['last_status'] ?? $device?->last_status,
                     'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : true,
                 ],
             );

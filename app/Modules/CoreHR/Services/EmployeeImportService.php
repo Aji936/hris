@@ -31,6 +31,7 @@ class EmployeeImportService
      */
     public const TEMPLATE_HEADERS = [
         'employee_no',
+        'fingerprint_pin',
         'name',
         'email',
         'phone',
@@ -62,6 +63,7 @@ class EmployeeImportService
         return [
             [
                 'EMP-2026-0101',
+                '101',
                 'Budi Pratama',
                 'budi.pratama@hris.local',
                 '081234567890',
@@ -81,6 +83,7 @@ class EmployeeImportService
             ],
             [
                 'EMP-2026-0102',
+                '102',
                 'Siti Aisyah',
                 'siti.aisyah@hris.local',
                 '081298765432',
@@ -231,10 +234,22 @@ class EmployeeImportService
         $bankName = trim((string) ($raw['bank_name'] ?? ''));
         $bankAccount = trim((string) ($raw['bank_account_number'] ?? ''));
         $phone = trim((string) ($raw['phone'] ?? $raw['phone_number'] ?? ''));
+        $fingerprintPin = trim((string) ($raw['fingerprint_pin'] ?? $raw['pin'] ?? ''));
+
+        if ($fingerprintPin !== '') {
+            $pinConflict = Employee::withTrashed()
+                ->where('fingerprint_pin', $fingerprintPin)
+                ->when($existingEmployee !== null, static fn ($q) => $q->where('id', '!=', $existingEmployee->id))
+                ->first();
+            if ($pinConflict !== null) {
+                throw new DomainException("Fingerprint PIN '{$fingerprintPin}' sudah digunakan oleh karyawan {$pinConflict->employee_code}.");
+            }
+        }
 
         $attributes = [
             'user_id' => $user->id,
             'employee_code' => $employeeNo,
+            'fingerprint_pin' => $fingerprintPin !== '' ? $fingerprintPin : $existingEmployee?->fingerprint_pin,
             'full_name' => $fullName,
             'gender' => $gender,
             'date_of_birth' => $birthDate,

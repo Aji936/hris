@@ -77,6 +77,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(EmployeeSalaryRepositoryInterface::class, EmployeeSalaryRepository::class);
         $this->app->bind(PayrollRepositoryInterface::class, PayrollRepository::class);
         $this->app->bind(PayslipRepositoryInterface::class, PayslipRepository::class);
+        $this->app->bind(
+            \App\Modules\Attendance\Contracts\FingerprintDeviceClientInterface::class,
+            \App\Modules\Attendance\Services\ZKTecoTcpClient::class,
+        );
     }
 
     /**

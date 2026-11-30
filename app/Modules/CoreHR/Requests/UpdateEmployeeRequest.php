@@ -78,6 +78,14 @@ class UpdateEmployeeRequest extends FormRequest
                     ->ignore($employeeId)
                     ->whereNull('deleted_at'),
             ],
+            'fingerprint_pin' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('employees', 'fingerprint_pin')
+                    ->ignore($employeeId)
+                    ->whereNull('deleted_at'),
+            ],
             'name' => ['sometimes', 'nullable', 'string', 'max:150'],
             'full_name' => ['sometimes', 'required', 'string', 'max:150'],
             'email' => [

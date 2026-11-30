@@ -74,6 +74,12 @@ class StoreEmployeeRequest extends FormRequest
                 'max:30',
                 Rule::unique('employees', 'employee_code')->whereNull('deleted_at'),
             ],
+            'fingerprint_pin' => [
+                'nullable',
+                'string',
+                'max:50',
+                Rule::unique('employees', 'fingerprint_pin')->whereNull('deleted_at'),
+            ],
             'date_of_birth' => ['required', 'date', 'before:-17 years'],
             'retirement_date' => ['nullable', 'date', 'after:date_of_birth'],
             'phone_number' => ['nullable', 'string', 'max:30'],

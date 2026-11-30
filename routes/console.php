@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('hris:check-retiring-employees')->dailyAt('01:00');
+Schedule::command('attendance:sync-devices')->everyTenMinutes()->withoutOverlapping();

@@ -75,6 +75,7 @@ class EmployeeBulkImportTest extends TestCase
         $binary = SpreadsheetHelper::buildXlsxBinary(EmployeeImportService::TEMPLATE_HEADERS, [
             [
                 '  EMP-XLSX-001 ',
+                ' 1001 ',
                 '  Agus Setiawan  ',
                 'agus.setiawan@hris.local',
                 '081122334455',
@@ -94,6 +95,7 @@ class EmployeeBulkImportTest extends TestCase
             ],
             [
                 'EMP-XLSX-002',
+                '1002',
                 'Lina Marlina',
                 'lina.marlina@hris.local',
                 '081233445566',
@@ -178,9 +180,9 @@ class EmployeeBulkImportTest extends TestCase
         // Semicolon CSV (Excel Indonesia style) with 1 update row + 1 invalid email row + 1 new valid row
         $csv = implode("\n", [
             implode(';', EmployeeImportService::TEMPLATE_HEADERS),
-            'EMP-CSV-001;Nama Baru Diperbarui;' . $existingEmp->user->email . ';0811111111;L;1991-03-20;2025-01-01;3174012003910001;123456789012345;BNI;5566778899;12000000;Engineering;Senior Dev;NON_SHIFT;Employee;15',
-            'EMP-CSV-BAD;Baris Error;email-tidak-valid;0822222222;P;1995-01-01;2026-01-01;;;;;;Engineering;Staff;NON_SHIFT;Employee;12',
-            'EMP-CSV-002;Karyawan Baru CSV;baru.csv@hris.local;0833333333;P;10/04/1993;2026-02-01;3174015004930005;555666777888999;BRI;4433221100;7500000;HR;HR Staff;NON_SHIFT;HR Admin;12',
+            'EMP-CSV-001;2001;Nama Baru Diperbarui;' . $existingEmp->user->email . ';0811111111;L;1991-03-20;2025-01-01;3174012003910001;123456789012345;BNI;5566778899;12000000;Engineering;Senior Dev;NON_SHIFT;Employee;15',
+            'EMP-CSV-BAD;2002;Baris Error;email-tidak-valid;0822222222;P;1995-01-01;2026-01-01;;;;;;Engineering;Staff;NON_SHIFT;Employee;12',
+            'EMP-CSV-002;2003;Karyawan Baru CSV;baru.csv@hris.local;0833333333;P;10/04/1993;2026-02-01;3174015004930005;555666777888999;BRI;4433221100;7500000;HR;HR Staff;NON_SHIFT;HR Admin;12',
         ]);
 
         $uploaded = UploadedFile::fake()->createWithContent('karyawan.csv', $csv);

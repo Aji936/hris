@@ -70,6 +70,9 @@ class EmployeeOnboardingService
             $employee = $this->employeeRepository->create([
                 'user_id' => $user->id,
                 'employee_code' => $payload['employee_code'],
+                'fingerprint_pin' => isset($payload['fingerprint_pin']) && trim((string) $payload['fingerprint_pin']) !== ''
+                    ? trim((string) $payload['fingerprint_pin'])
+                    : null,
                 'full_name' => $payload['full_name'] ?? $user->name,
                 'date_of_birth' => $payload['date_of_birth'] ?? null,
                 'retirement_date' => $payload['retirement_date'] ?? null,

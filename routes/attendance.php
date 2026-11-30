@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Attendance\Controllers\AttendanceAdminController;
 use App\Modules\Attendance\Controllers\AttendanceController;
+use App\Modules\Attendance\Controllers\FingerprintDeviceController;
 use App\Modules\Attendance\Controllers\LeaveRequestController;
 use App\Modules\Attendance\Controllers\WorkPatternScheduleController;
 use App\Modules\RBAC\Enums\PermissionName;
@@ -46,6 +47,13 @@ Route::middleware(['auth'])->prefix('attendance')->name('attendance.')->group(fu
         Route::post('/import-logs', [AttendanceAdminController::class, 'importLogs'])->name('import-logs');
         Route::post('/monthly-closing', [AttendanceAdminController::class, 'closeMonth'])->name('monthly-closing');
         Route::get('/export-csv', [AttendanceAdminController::class, 'exportCsv'])->name('export-csv');
+    });
+
+    Route::prefix('devices')->name('devices.')->group(function (): void {
+        Route::get('/', [FingerprintDeviceController::class, 'index'])->name('index');
+        Route::post('/', [FingerprintDeviceController::class, 'upsert'])->name('upsert');
+        Route::post('/{device}/sync', [FingerprintDeviceController::class, 'syncNow'])->whereNumber('device')->name('sync');
+        Route::post('/upload-log', [FingerprintDeviceController::class, 'uploadLogFile'])->name('upload-log');
     });
 
     Route::prefix('leave-requests')->name('leave-requests.')->group(function (): void {

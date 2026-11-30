@@ -46,6 +46,7 @@ export interface EmployeeSummary {
     id: number;
     user_id: number;
     employee_code: string;
+    fingerprint_pin?: string | null;
     full_name: string;
     date_of_birth: string | null;
     retirement_date: string | null;

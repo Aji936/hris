@@ -39,6 +39,7 @@ class EmployeeResource extends JsonResource
             'id' => $this->id,
             'user_id' => $this->user_id,
             'employee_code' => $this->employee_code,
+            'fingerprint_pin' => $this->fingerprint_pin,
             'full_name' => $this->full_name ?? $this->user?->name,
             'date_of_birth' => $this->date_of_birth?->toDateString(),
             'retirement_date' => $this->retirement_date?->toDateString(),

@@ -112,6 +112,7 @@ function isApproachingRetirement(employee: EmployeeSummary): boolean {
 
 type EmployeeFormData = {
     employee_code: string;
+    fingerprint_pin: string;
     full_name: string;
     email: string;
     password: string;
@@ -196,6 +197,7 @@ export default function EmployeeDirectoryIndex({
 
     const createEmployeeForm = useForm<EmployeeFormData>({
         employee_code: '',
+        fingerprint_pin: '',
         full_name: '',
         email: '',
         password: '',
@@ -220,6 +222,7 @@ export default function EmployeeDirectoryIndex({
 
     const employeeForm = useForm<EmployeeFormData>({
         employee_code: '',
+        fingerprint_pin: '',
         full_name: '',
         email: '',
         password: '',
@@ -272,6 +275,7 @@ export default function EmployeeDirectoryIndex({
         const defaultDob = '1995-05-15';
         createEmployeeForm.setData({
             employee_code: '',
+            fingerprint_pin: '',
             full_name: '',
             email: '',
             password: '',
@@ -321,6 +325,7 @@ export default function EmployeeDirectoryIndex({
         const dob = emp.date_of_birth ?? '1995-05-15';
         employeeForm.setData({
             employee_code: emp.employee_code,
+            fingerprint_pin: emp.fingerprint_pin ?? '',
             full_name: emp.full_name,
             email: emp.user?.email ?? '',
             password: '',
@@ -992,6 +997,19 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
+                                <Label htmlFor="new_fingerprint_pin">Fingerprint PIN (ID Mesin Absen)</Label>
+                                <Input
+                                    id="new_fingerprint_pin"
+                                    value={createEmployeeForm.data.fingerprint_pin}
+                                    onChange={(e) => createEmployeeForm.setData('fingerprint_pin', e.target.value)}
+                                    placeholder="Contoh: 101"
+                                />
+                                {createEmpErrors.fingerprint_pin && (
+                                    <p className="text-destructive text-xs">{createEmpErrors.fingerprint_pin}</p>
+                                )}
+                            </div>
+
+                            <div className="grid gap-2">
                                 <Label htmlFor="new_emp_dob">Tanggal Lahir (Date of Birth)</Label>
                                 <Input
                                     id="new_emp_dob"
@@ -1259,6 +1277,19 @@ export default function EmployeeDirectoryIndex({
                                     required
                                 />
                                 {empErrors.full_name && <p className="text-destructive text-xs">{empErrors.full_name}</p>}
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="emp_fingerprint_pin">Fingerprint PIN (ID Mesin Absen)</Label>
+                                <Input
+                                    id="emp_fingerprint_pin"
+                                    value={employeeForm.data.fingerprint_pin}
+                                    onChange={(e) => employeeForm.setData('fingerprint_pin', e.target.value)}
+                                    placeholder="Contoh: 101"
+                                />
+                                {empErrors.fingerprint_pin && (
+                                    <p className="text-destructive text-xs">{empErrors.fingerprint_pin}</p>
+                                )}
                             </div>
 
                             <div className="grid gap-2">
