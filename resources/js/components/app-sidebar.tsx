@@ -13,6 +13,7 @@ import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { type NavItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
+    Banknote,
     CalendarClock,
     CalendarDays,
     ClipboardCheck,
@@ -23,6 +24,7 @@ import {
     Megaphone,
     ReceiptText,
     Users,
+    Wallet,
 } from 'lucide-react';
 import AppLogo from './app-logo';
 
@@ -51,6 +53,11 @@ const essNavItems: NavItem[] = [
         title: 'My Payslips',
         url: '/payroll/my-payslips',
         icon: ReceiptText,
+    },
+    {
+        title: 'Klaim Pengeluaran',
+        url: '/expenses',
+        icon: Wallet,
     },
 ];
 
@@ -89,6 +96,13 @@ export function AppSidebar() {
             title: 'Payroll & Compensation',
             url: '/payroll/management',
             icon: Landmark,
+        });
+    }
+    if (permissions.includes('settlement.manage') || permissions.includes('settlement.export')) {
+        hrAdminNavItems.push({
+            title: 'Settlement & Pembayaran',
+            url: '/settlements',
+            icon: Banknote,
         });
     }
 

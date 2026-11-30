@@ -105,6 +105,7 @@ Route::middleware(['auth'])->group(function () {
         ->name('announcements.acknowledge');
 });
 
+require __DIR__.'/expense.php';
 require __DIR__.'/payroll.php';
 require __DIR__.'/attendance.php';
 require __DIR__.'/core_hr.php';

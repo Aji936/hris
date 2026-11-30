@@ -9,6 +9,7 @@ enum RoleName: string
     case SUPERADMIN = 'Superadmin';
     case HR_ADMIN = 'HR Admin';
     case MANAGER = 'Manager';
+    case ACCOUNTING = 'Accounting';
     case EMPLOYEE = 'Employee';
 
     /**
@@ -50,6 +51,8 @@ enum RoleName: string
                 PermissionName::PAYROLL_VIEW,
                 PermissionName::PAYROLL_VIEW_SELF,
                 PermissionName::PAYROLL_CREATE,
+                PermissionName::EXPENSE_VIEW_SELF,
+                PermissionName::EXPENSE_CREATE,
             ],
 
             self::MANAGER => [
@@ -65,6 +68,30 @@ enum RoleName: string
                 PermissionName::LEAVE_CREATE,
                 PermissionName::LEAVE_APPROVE,
                 PermissionName::PAYROLL_VIEW_SELF,
+                PermissionName::EXPENSE_VIEW,
+                PermissionName::EXPENSE_VIEW_SELF,
+                PermissionName::EXPENSE_CREATE,
+                PermissionName::EXPENSE_APPROVE_MANAGER,
+            ],
+
+            self::ACCOUNTING => [
+                PermissionName::AUDIT_LOG_VIEW,
+                PermissionName::DEPARTMENT_VIEW,
+                PermissionName::POSITION_VIEW,
+                PermissionName::EMPLOYEE_VIEW,
+                PermissionName::EMPLOYEE_VIEW_SELF,
+                PermissionName::ATTENDANCE_VIEW_SELF,
+                PermissionName::ATTENDANCE_CLOCK,
+                PermissionName::LEAVE_VIEW_SELF,
+                PermissionName::LEAVE_CREATE,
+                PermissionName::PAYROLL_VIEW,
+                PermissionName::PAYROLL_VIEW_SELF,
+                PermissionName::EXPENSE_VIEW,
+                PermissionName::EXPENSE_VIEW_SELF,
+                PermissionName::EXPENSE_CREATE,
+                PermissionName::EXPENSE_VERIFY_ACCOUNTING,
+                PermissionName::SETTLEMENT_MANAGE,
+                PermissionName::SETTLEMENT_EXPORT,
             ],
 
             self::EMPLOYEE => [
@@ -74,6 +101,8 @@ enum RoleName: string
                 PermissionName::LEAVE_VIEW_SELF,
                 PermissionName::LEAVE_CREATE,
                 PermissionName::PAYROLL_VIEW_SELF,
+                PermissionName::EXPENSE_VIEW_SELF,
+                PermissionName::EXPENSE_CREATE,
             ],
         };
     }

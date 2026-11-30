@@ -50,6 +50,15 @@ enum PermissionName: string
     case PAYROLL_APPROVE = 'payroll.approve';
     case PAYROLL_PUBLISH = 'payroll.publish';
 
+    // Expense & Settlement
+    case EXPENSE_VIEW = 'expense.view';
+    case EXPENSE_VIEW_SELF = 'expense.view_self';
+    case EXPENSE_CREATE = 'expense.create';
+    case EXPENSE_APPROVE_MANAGER = 'expense.approve_manager';
+    case EXPENSE_VERIFY_ACCOUNTING = 'expense.verify_accounting';
+    case SETTLEMENT_MANAGE = 'settlement.manage';
+    case SETTLEMENT_EXPORT = 'settlement.export';
+
     /**
      * @return list<string>
      */

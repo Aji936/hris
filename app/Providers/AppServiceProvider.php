@@ -97,6 +97,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(EmployeeSalary::class, PayrollPolicy::class);
         Gate::policy(Payroll::class, PayrollPolicy::class);
         Gate::policy(Payslip::class, PayslipPolicy::class);
+        Gate::policy(\App\Modules\Expense\Models\ExpenseClaim::class, \App\Modules\Expense\Policies\ExpenseClaimPolicy::class);
+        Gate::policy(\App\Modules\Expense\Models\Settlement::class, \App\Modules\Expense\Policies\SettlementPolicy::class);
 
         Gate::before(static function (User $user, string $ability): ?bool {
             if ($user->hasRole(RoleName::SUPERADMIN->value)) {

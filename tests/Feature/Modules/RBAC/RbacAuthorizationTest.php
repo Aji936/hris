@@ -97,7 +97,7 @@ class RbacAuthorizationTest extends TestCase
         $this->actingAs($superadmin)
             ->getJson(route('rbac.roles.index'))
             ->assertOk()
-            ->assertJsonCount(4, 'data');
+            ->assertJsonCount(count(RoleName::cases()), 'data');
 
         $this->actingAs($superadmin)
             ->putJson(route('rbac.users.roles.sync', $targetUser), [
