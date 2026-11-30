@@ -10,7 +10,6 @@ enum RoleName: string
     case HR_ADMIN = 'HR Admin';
     case MANAGER = 'Manager';
     case ACCOUNTING = 'Accounting';
-    case PURCHASING = 'Purchasing';
     case EMPLOYEE = 'Employee';
 
     /**
@@ -54,9 +53,9 @@ enum RoleName: string
                 PermissionName::PAYROLL_CREATE,
                 PermissionName::EXPENSE_VIEW_SELF,
                 PermissionName::EXPENSE_CREATE,
-                PermissionName::PROCUREMENT_VIEW_SELF,
-                PermissionName::PROCUREMENT_CREATE,
                 PermissionName::WORKFLOW_INBOX_VIEW,
+                PermissionName::WORKFLOW_ROUTING_MANAGE,
+                PermissionName::WORKFLOW_REPORTS_VIEW,
             ],
 
             self::MANAGER => [
@@ -76,11 +75,8 @@ enum RoleName: string
                 PermissionName::EXPENSE_VIEW_SELF,
                 PermissionName::EXPENSE_CREATE,
                 PermissionName::EXPENSE_APPROVE_MANAGER,
-                PermissionName::PROCUREMENT_VIEW,
-                PermissionName::PROCUREMENT_VIEW_SELF,
-                PermissionName::PROCUREMENT_CREATE,
-                PermissionName::PROCUREMENT_APPROVE_MANAGER,
                 PermissionName::WORKFLOW_INBOX_VIEW,
+                PermissionName::WORKFLOW_REPORTS_VIEW,
             ],
 
             self::ACCOUNTING => [
@@ -101,30 +97,8 @@ enum RoleName: string
                 PermissionName::EXPENSE_VERIFY_ACCOUNTING,
                 PermissionName::SETTLEMENT_MANAGE,
                 PermissionName::SETTLEMENT_EXPORT,
-                PermissionName::PROCUREMENT_VIEW,
-                PermissionName::PROCUREMENT_VIEW_SELF,
-                PermissionName::PROCUREMENT_CREATE,
                 PermissionName::WORKFLOW_INBOX_VIEW,
-            ],
-
-            self::PURCHASING => [
-                PermissionName::AUDIT_LOG_VIEW,
-                PermissionName::DEPARTMENT_VIEW,
-                PermissionName::POSITION_VIEW,
-                PermissionName::EMPLOYEE_VIEW,
-                PermissionName::EMPLOYEE_VIEW_SELF,
-                PermissionName::ATTENDANCE_VIEW_SELF,
-                PermissionName::ATTENDANCE_CLOCK,
-                PermissionName::LEAVE_VIEW_SELF,
-                PermissionName::LEAVE_CREATE,
-                PermissionName::PAYROLL_VIEW_SELF,
-                PermissionName::EXPENSE_VIEW_SELF,
-                PermissionName::EXPENSE_CREATE,
-                PermissionName::PROCUREMENT_VIEW,
-                PermissionName::PROCUREMENT_VIEW_SELF,
-                PermissionName::PROCUREMENT_CREATE,
-                PermissionName::PROCUREMENT_MANAGE,
-                PermissionName::WORKFLOW_INBOX_VIEW,
+                PermissionName::WORKFLOW_REPORTS_VIEW,
             ],
 
             self::EMPLOYEE => [
@@ -136,8 +110,6 @@ enum RoleName: string
                 PermissionName::PAYROLL_VIEW_SELF,
                 PermissionName::EXPENSE_VIEW_SELF,
                 PermissionName::EXPENSE_CREATE,
-                PermissionName::PROCUREMENT_VIEW_SELF,
-                PermissionName::PROCUREMENT_CREATE,
             ],
         };
     }

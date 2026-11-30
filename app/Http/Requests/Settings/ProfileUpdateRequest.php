@@ -27,6 +27,12 @@ class ProfileUpdateRequest extends FormRequest
                 'max:255',
                 Rule::unique(User::class)->ignore($this->user()->id),
             ],
+            'notification_preferences' => ['nullable', 'array'],
+            'notification_preferences.approval_results' => ['nullable', 'boolean'],
+            'notification_preferences.returned_revisions' => ['nullable', 'boolean'],
+            'notification_preferences.attendance_anomalies' => ['nullable', 'boolean'],
+            'notification_preferences.settlement_updates' => ['nullable', 'boolean'],
+            'notification_preferences.policy_announcements' => ['nullable', 'boolean'],
         ];
     }
 }

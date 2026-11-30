@@ -18,9 +18,24 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        $user = $request->user();
+        $employee = $user?->employee()->with(['department:id,name', 'position:id,title', 'shift:id,name,start_time,end_time'])->first();
+
         return Inertia::render('settings/profile', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => $request->session()->get('status'),
+            'employeeProfile' => $employee === null ? null : [
+                'employee_code' => $employee->employee_code,
+                'full_name' => $employee->full_name,
+                'phone_number' => $employee->phone_number,
+                'address' => $employee->address,
+                'work_category' => $employee->work_category?->value ?? (string) $employee->work_category,
+                'department_name' => $employee->department?->name,
+                'position_title' => $employee->position?->title,
+                'shift_name' => $employee->shift?->name,
+                'shift_window' => $employee->shift ? "{$employee->shift->start_time} - {$employee->shift->end_time}" : null,
+            ],
+            'notificationPreferences' => $user?->resolvedNotificationPreferences(),
         ]);
     }
 

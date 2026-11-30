@@ -6,7 +6,7 @@ import { useState } from 'react';
 
 interface NotificationItem {
     id: string;
-    category: 'RETURNED' | 'APPROVAL_RESULT' | 'ATTENDANCE_ERROR' | 'ANNOUNCEMENT' | string;
+    category: 'RETURNED' | 'APPROVAL_RESULT' | 'ATTENDANCE_ERROR' | 'SETTLEMENT_PROGRESS' | 'ANNOUNCEMENT' | string;
     category_label: string;
     severity: 'warning' | 'success' | 'danger' | 'info' | string;
     title: string;
@@ -31,17 +31,25 @@ export default function WorkflowNotifications({ notifications }: Props) {
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Daftar Pemberitahuan & Revisi" />
+            <Head title="Daftar Pemberitahuan & Anomali" />
 
             <div className="mx-auto w-full max-w-5xl space-y-5 px-3 py-4 sm:px-6 sm:py-6">
-                <div>
-                    <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl">
-                        <Bell className="h-6 w-6 text-slate-800" />
-                        Pemberitahuan, Pengembalian &amp; Anomali
-                    </h1>
-                    <p className="text-xs text-slate-600 sm:text-sm">
-                        Hasil persetujuan, pengajuan yang dikembalikan untuk revisi, error kehadiran, dan kebijakan HR wajib konfirmasi.
-                    </p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h1 className="flex items-center gap-2 text-xl font-bold text-slate-900 sm:text-2xl">
+                            <Bell className="h-6 w-6 text-slate-800" />
+                            Pemberitahuan, Revisi &amp; Anomali
+                        </h1>
+                        <p className="text-xs text-slate-600 sm:text-sm">
+                            Hasil persetujuan, pengajuan yang dikembalikan untuk revisi, kesalahan absensi, serta progres penyelesaian biaya.
+                        </p>
+                    </div>
+                    <Link
+                        href="/settings/profile"
+                        className="w-fit rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                    >
+                        Atur Preferensi Notifikasi
+                    </Link>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
@@ -50,6 +58,7 @@ export default function WorkflowNotifications({ notifications }: Props) {
                         { key: 'RETURNED', label: 'Dikembalikan / Revisi' },
                         { key: 'ATTENDANCE_ERROR', label: 'Error Kehadiran' },
                         { key: 'APPROVAL_RESULT', label: 'Hasil Persetujuan' },
+                        { key: 'SETTLEMENT_PROGRESS', label: 'Progres Pembayaran' },
                         { key: 'ANNOUNCEMENT', label: 'Kebijakan HR' },
                     ].map((tab) => (
                         <button

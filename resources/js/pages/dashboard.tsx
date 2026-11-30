@@ -16,6 +16,7 @@ import {
     AlertTriangle,
     ArrowRight,
     Banknote,
+    BarChart3,
     Bell,
     CalendarDays,
     CheckCircle2,
@@ -29,7 +30,6 @@ import {
     ReceiptText,
     ShieldAlert,
     ShieldCheck,
-    ShoppingCart,
     Sparkles,
     Users,
     Wallet,
@@ -118,19 +118,12 @@ export interface DashboardSummaryData {
         total: number;
         leave: number;
         expense: number;
-        procurement: number;
     };
     pendingApprovalsCount: number;
     incompleteAttendanceCount: number;
     pendingSettlements: {
         count: number;
         outstanding: string;
-    };
-    procurementProgress: {
-        review: number;
-        in_transit: number;
-        completed: number;
-        total_active: number;
     };
     notificationsCount: number;
 }
@@ -303,122 +296,6 @@ export default function Dashboard({
                     )}
                 </div>
 
-                {/* Executive & Employee Summary Grid */}
-                {dashboardSummary && (
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-                        <Link
-                            href="/attendance"
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Kehadiran Hari Ini</span>
-                                <Clock className="size-4 text-sky-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                                    {dashboardSummary.todayAttendance
-                                        ? `${dashboardSummary.todayAttendance.clock_in ?? '--:--'} - ${dashboardSummary.todayAttendance.clock_out ?? '--:--'}`
-                                        : 'Belum Absen'}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                    {dashboardSummary.todayAttendance?.work_pattern_name ?? 'Tap Clock-In'}
-                                </div>
-                            </div>
-                        </Link>
-
-                        <Link
-                            href="/workflow/notifications"
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Pengajuan Saya</span>
-                                <Bell className="size-4 text-indigo-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                                    {dashboardSummary.mySubmissions.total}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                    Cuti {dashboardSummary.mySubmissions.leave} · Klaim {dashboardSummary.mySubmissions.expense} · PO{' '}
-                                    {dashboardSummary.mySubmissions.procurement}
-                                </div>
-                            </div>
-                        </Link>
-
-                        <Link
-                            href="/workflow/approvals"
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Menunggu Persetujuan</span>
-                                <Inbox className="size-4 text-amber-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-xl font-bold text-amber-700 dark:text-amber-400">
-                                    {dashboardSummary.pendingApprovalsCount}
-                                </div>
-                                <div className="text-[11px] text-slate-500">Pusat Persetujuan Terpadu</div>
-                            </div>
-                        </Link>
-
-                        <Link
-                            href={permissions.includes('attendance.manage') ? '/attendance/admin' : '/attendance'}
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Absensi Belum Lengkap</span>
-                                <AlertTriangle className="size-4 text-rose-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-xl font-bold text-rose-700 dark:text-rose-400">
-                                    {dashboardSummary.incompleteAttendanceCount}
-                                </div>
-                                <div className="text-[11px] text-slate-500">Anomali / Belum Clock-Out</div>
-                            </div>
-                        </Link>
-
-                        <Link
-                            href={permissions.includes('settlement.manage') ? '/settlements' : '/expenses'}
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Settlement Tertunda</span>
-                                <Banknote className="size-4 text-emerald-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                                    {dashboardSummary.pendingSettlements.count}
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                    {new Intl.NumberFormat('id-ID', {
-                                        style: 'currency',
-                                        currency: 'IDR',
-                                        maximumFractionDigits: 0,
-                                    }).format(Number(dashboardSummary.pendingSettlements.outstanding || 0))}
-                                </div>
-                            </div>
-                        </Link>
-
-                        <Link
-                            href="/procurement"
-                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
-                        >
-                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                                <span>Progres Pembelian</span>
-                                <ShoppingCart className="size-4 text-purple-600" />
-                            </div>
-                            <div className="mt-2">
-                                <div className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                                    {dashboardSummary.procurementProgress.total_active} Aktif
-                                </div>
-                                <div className="text-[11px] text-slate-500">
-                                    Review {dashboardSummary.procurementProgress.review} · Kirim {dashboardSummary.procurementProgress.in_transit}
-                                </div>
-                            </div>
-                        </Link>
-                    </div>
-                )}
-
                 {/* Company Announcements / Informasi & Pengumuman Perusahaan Widget */}
                 <Card className="border-primary/20 shadow-xs">
                     <CardHeader className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center sm:p-6">
@@ -551,6 +428,103 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
+                {/* Executive & Employee Summary Grid (Role-Aware) */}
+                {dashboardSummary && (
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+                        <Link
+                            href="/attendance"
+                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
+                        >
+                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                                <span>Kehadiran Hari Ini</span>
+                                <Clock className="size-4 text-sky-600" />
+                            </div>
+                            <div className="mt-2">
+                                <div className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                                    {dashboardSummary.todayAttendance?.clock_in
+                                        ? `${dashboardSummary.todayAttendance.clock_in} - ${dashboardSummary.todayAttendance.clock_out ?? '--:--'}`
+                                        : 'Belum Absen'}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                    Shift: {dashboardSummary.todayAttendance?.work_pattern_name ?? 'Reguler'}
+                                </div>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href="/workflow/notifications"
+                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
+                        >
+                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                                <span>Pengajuan Saya</span>
+                                <Bell className="size-4 text-indigo-600" />
+                            </div>
+                            <div className="mt-2">
+                                <div className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                                    {dashboardSummary.mySubmissions.total}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                    Cuti/Izin {dashboardSummary.mySubmissions.leave} · Klaim Biaya {dashboardSummary.mySubmissions.expense}
+                                </div>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href="/workflow/approvals"
+                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
+                        >
+                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                                <span>Menunggu Persetujuan</span>
+                                <Inbox className="size-4 text-amber-600" />
+                            </div>
+                            <div className="mt-2">
+                                <div className="text-xl font-bold text-amber-700 dark:text-amber-400">
+                                    {dashboardSummary.pendingApprovalsCount}
+                                </div>
+                                <div className="text-[11px] text-slate-500">Kehadiran &amp; Klaim Biaya</div>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href={permissions.includes('attendance.manage') ? '/attendance/admin' : '/attendance'}
+                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
+                        >
+                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                                <span>Absensi Belum Lengkap</span>
+                                <AlertTriangle className="size-4 text-rose-600" />
+                            </div>
+                            <div className="mt-2">
+                                <div className="text-xl font-bold text-rose-700 dark:text-rose-400">
+                                    {dashboardSummary.incompleteAttendanceCount}
+                                </div>
+                                <div className="text-[11px] text-slate-500">Anomali / Belum Clock-Out</div>
+                            </div>
+                        </Link>
+
+                        <Link
+                            href={permissions.includes('settlement.manage') ? '/settlements' : '/expenses'}
+                            className="hover:border-primary/40 flex flex-col justify-between rounded-xl border bg-white p-3.5 shadow-xs transition dark:bg-slate-950"
+                        >
+                            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                                <span>Settlement Tertunda</span>
+                                <Banknote className="size-4 text-emerald-600" />
+                            </div>
+                            <div className="mt-2">
+                                <div className="text-xl font-bold text-slate-900 dark:text-slate-100">
+                                    {dashboardSummary.pendingSettlements.count}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                    {new Intl.NumberFormat('id-ID', {
+                                        style: 'currency',
+                                        currency: 'IDR',
+                                        maximumFractionDigits: 0,
+                                    }).format(Number(dashboardSummary.pendingSettlements.outstanding || 0))}
+                                </div>
+                            </div>
+                        </Link>
+                    </div>
+                )}
+
                 <div className="grid gap-4 md:grid-cols-3">
                     <Card className="justify-between">
                         <CardHeader>
@@ -632,25 +606,27 @@ export default function Dashboard({
                         </CardContent>
                     </Card>
 
-                    <Card className="justify-between">
-                        <CardHeader>
-                            <div className="bg-primary/10 text-primary mb-2 flex size-10 items-center justify-center rounded-lg">
-                                <ShoppingCart className="size-5" />
-                            </div>
-                            <CardTitle>Pembelian Terpusat</CardTitle>
-                            <CardDescription>
-                                Ajukan kebutuhan barang/aset departemen dan lacak PO hingga penerimaan barang.
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <Button asChild variant="outline" className="w-full justify-between">
-                                <Link href="/procurement">
-                                    Buka Pembelian
-                                    <ArrowRight className="size-4" />
-                                </Link>
-                            </Button>
-                        </CardContent>
-                    </Card>
+                    {(permissions.includes('workflow.reports_view') || permissions.includes('attendance.view')) && (
+                        <Card className="justify-between">
+                            <CardHeader>
+                                <div className="bg-primary/10 text-primary mb-2 flex size-10 items-center justify-center rounded-lg">
+                                    <BarChart3 className="size-5" />
+                                </div>
+                                <CardTitle>Rekapitulasi &amp; Ekspor CSV</CardTitle>
+                                <CardDescription>
+                                    Ringkasan bulanan &amp; per departemen serta ekspor CSV Kehadiran, Payroll, dan Akuntansi.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <Button asChild variant="outline" className="w-full justify-between">
+                                    <Link href="/workflow/reports">
+                                        Buka Rekap &amp; Ekspor
+                                        <ArrowRight className="size-4" />
+                                    </Link>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     <Card className="justify-between">
                         <CardHeader>

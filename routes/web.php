@@ -112,7 +112,6 @@ Route::middleware(['auth'])->group(function () {
 });
 
 require __DIR__.'/workflow.php';
-require __DIR__.'/procurement.php';
 require __DIR__.'/expense.php';
 require __DIR__.'/payroll.php';
 require __DIR__.'/attendance.php';

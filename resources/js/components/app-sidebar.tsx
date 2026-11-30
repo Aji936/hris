@@ -14,6 +14,7 @@ import { type NavItem, type SharedData } from '@/types';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     Banknote,
+    BarChart3,
     Bell,
     CalendarClock,
     CalendarDays,
@@ -24,10 +25,9 @@ import {
     LayoutGrid,
     LogOut,
     Megaphone,
-    PackageCheck,
     Paperclip,
     ReceiptText,
-    ShoppingCart,
+    Settings2,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -63,11 +63,6 @@ const essNavItems: NavItem[] = [
         title: 'Klaim Pengeluaran',
         url: '/expenses',
         icon: Wallet,
-    },
-    {
-        title: 'Pembelian Terpusat',
-        url: '/procurement',
-        icon: ShoppingCart,
     },
     {
         title: 'Notifikasi & Revisi',
@@ -130,8 +125,6 @@ export function AppSidebar() {
         || permissions.includes('leave.approve')
         || permissions.includes('expense.approve_manager')
         || permissions.includes('expense.verify_accounting')
-        || permissions.includes('procurement.approve_manager')
-        || permissions.includes('procurement.manage')
     ) {
         hrAdminNavItems.push({
             title: 'Pusat Persetujuan',
@@ -139,11 +132,18 @@ export function AppSidebar() {
             icon: Inbox,
         });
     }
-    if (permissions.includes('procurement.manage')) {
+    if (permissions.includes('workflow.reports_view') || permissions.includes('attendance.view')) {
         hrAdminNavItems.push({
-            title: 'Konsol Pembelian (PO)',
-            url: '/procurement',
-            icon: PackageCheck,
+            title: 'Rekap & Ekspor CSV',
+            url: '/workflow/reports',
+            icon: BarChart3,
+        });
+    }
+    if (permissions.includes('workflow.routing_manage')) {
+        hrAdminNavItems.push({
+            title: 'Rute Persetujuan',
+            url: '/workflow/routing',
+            icon: Settings2,
         });
     }
 

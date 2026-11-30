@@ -30,6 +30,7 @@ class User extends Authenticatable
         'password',
         'is_active',
         'last_login_at',
+        'notification_preferences',
         'created_by',
         'updated_by',
     ];
@@ -56,7 +57,26 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_active' => 'boolean',
             'last_login_at' => 'datetime',
+            'notification_preferences' => 'array',
         ];
+    }
+
+    /**
+     * @return array<string, bool>
+     */
+    public function resolvedNotificationPreferences(): array
+    {
+        $defaults = [
+            'approval_results' => true,
+            'returned_revisions' => true,
+            'attendance_anomalies' => true,
+            'settlement_updates' => true,
+            'policy_announcements' => true,
+        ];
+
+        $saved = is_array($this->notification_preferences) ? $this->notification_preferences : [];
+
+        return array_merge($defaults, array_map('boolval', $saved));
     }
 
     public function employee(): HasOne
