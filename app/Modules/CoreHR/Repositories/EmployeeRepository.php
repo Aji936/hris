@@ -31,7 +31,6 @@ class EmployeeRepository extends BaseRepository implements EmployeeRepositoryInt
                 'user:id,name,email,is_active',
                 'department:id,code,name',
                 'position:id,code,title,level',
-                'manager:id,employee_code,full_name',
                 'leaveBalances' => static fn ($q) => $q->where('year', $currentYear)->with('leaveType:id,code,name'),
             ])
             ->when(
@@ -48,6 +47,7 @@ class EmployeeRepository extends BaseRepository implements EmployeeRepositoryInt
                     $term = '%'.$filters['search'].'%';
                     $q->where(static function (Builder $sub) use ($term): void {
                         $sub->where('employee_code', 'like', $term)
+                            ->orWhere('fingerprint_pin', 'like', $term)
                             ->orWhere('full_name', 'like', $term);
                     });
                 },
@@ -68,7 +68,7 @@ class EmployeeRepository extends BaseRepository implements EmployeeRepositoryInt
     {
         /** @var Employee|null $employee */
         $employee = $this->query()
-            ->with(['user', 'department', 'position', 'manager'])
+            ->with(['user', 'department', 'position'])
             ->where('user_id', $userId)
             ->first();
 
@@ -85,8 +85,6 @@ class EmployeeRepository extends BaseRepository implements EmployeeRepositoryInt
                 'user',
                 'department',
                 'position',
-                'manager',
-                'subordinates',
                 'leaveBalances' => static fn ($q) => $q->where('year', $currentYear)->with('leaveType:id,code,name'),
             ])
             ->findOrFail($id);

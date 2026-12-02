@@ -1209,12 +1209,10 @@ class LeaveService
         }
 
         $isHrAdmin = $approver->hasRole(RoleName::HR_ADMIN->value);
-        $isDirectManager = $employee->manager !== null
-            && $employee->manager->user_id !== null
-            && (int) $employee->manager->user_id === (int) $approver->id;
+        $isDepartmentApprover = $employee->isDepartmentApproverFor($approver);
 
-        if (! $isHrAdmin && ! $isDirectManager) {
-            throw new DomainException('Only the employee\'s direct manager or HR Admin is authorized to action this leave request.');
+        if (! $isHrAdmin && ! $isDepartmentApprover) {
+            throw new DomainException('Only the employee\'s department manager or HR Admin is authorized to action this leave request.');
         }
     }
 }

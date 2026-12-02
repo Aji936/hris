@@ -7,6 +7,7 @@ namespace App\Modules\CoreHR\Services;
 use App\Models\User;
 use App\Modules\Attendance\Enums\WorkPatternCategory;
 use App\Modules\Attendance\Models\WorkPattern;
+use App\Modules\Attendance\Services\WorkPatternCalendarService;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
 use App\Modules\CoreHR\Models\Department;
 use App\Modules\CoreHR\Models\Employee;
@@ -27,31 +28,36 @@ class EmployeeImportService
     public const DEFAULT_IMPORT_PASSWORD = 'Hris@2026!';
 
     /**
+     * Complete 20-column Master Karyawan template headers.
+     *
      * @var list<string>
      */
     public const TEMPLATE_HEADERS = [
-        'employee_no',
-        'fingerprint_pin',
+        'nik',
         'name',
         'email',
         'phone',
         'gender',
         'birth_date',
         'join_date',
-        'nik',
-        'npwp',
-        'bank_name',
-        'bank_account_number',
-        'basic_salary',
         'department',
         'position',
         'work_category',
-        'role',
+        'employment_status',
+        'ktp_number',
+        'npwp',
+        'bpjs_kesehatan',
+        'bpjs_ketenagakerjaan',
+        'bank_name',
+        'bank_account_number',
+        'basic_salary',
         'initial_leave_balance',
+        'role',
     ];
 
     public function __construct(
         private readonly EmployeeOnboardingService $employeeOnboardingService,
+        private readonly WorkPatternCalendarService $workPatternCalendarService,
         private readonly AuditLogService $auditLogService,
     ) {}
 
@@ -62,44 +68,48 @@ class EmployeeImportService
     {
         return [
             [
-                'EMP-2026-0101',
-                '101',
+                '20260101',
                 'Budi Pratama',
                 'budi.pratama@hris.local',
                 '081234567890',
                 'L',
                 '1992-05-15',
                 '2026-01-05',
+                'Engineering (ENG)',
+                'Supervisor',
+                'Non Shift',
+                'PKWTT',
                 '3174011505920001',
                 '123456789012345',
+                '0001234567891',
+                '12000012345',
                 'BCA',
                 '1234567890',
-                '8500000',
-                'Engineering',
-                'Software Engineer',
-                'NON_SHIFT',
-                'Employee',
+                '10500000',
                 '12',
+                'Employee',
             ],
             [
-                'EMP-2026-0102',
-                '102',
+                '20260102',
                 'Siti Aisyah',
                 'siti.aisyah@hris.local',
                 '081298765432',
                 'P',
-                '15/08/1994',
-                '10/02/2026',
+                '1994-08-15',
+                '2026-02-10',
+                'Injection (INJ)',
+                'Operator',
+                'Shift',
+                'PKWT',
                 '3174015508940002',
                 '987654321098765',
+                '0001234567892',
+                '12000012346',
                 'Mandiri',
                 '9876543210',
-                '9000000',
-                'Finance',
-                'Staff Accounting',
-                'NON_SHIFT',
-                'Accounting',
+                '6500000',
                 '12',
+                'Employee',
             ],
         ];
     }
@@ -111,7 +121,7 @@ class EmployeeImportService
      *   updated_count: int,
      *   failed_count: int,
      *   default_password: string,
-     *   failures: list<array{row: int, employee_no: string, name: string, reason: string}>
+     *   failures: list<array{row: int, nik: string, employee_no: string, name: string, reason: string}>
      * }
      */
     public function import(UploadedFile $file, int $actorId): array
@@ -127,12 +137,12 @@ class EmployeeImportService
             $rowNumber = $entry['row_number'];
             $raw = $entry['data'];
 
-            $employeeNo = trim((string) ($raw['employee_no'] ?? $raw['employee_code'] ?? ''));
+            [$nikCode, $ktpNumber] = $this->extractNikAndKtp($raw);
             $fullName = trim((string) ($raw['name'] ?? $raw['full_name'] ?? ''));
 
             try {
-                $outcome = DB::transaction(function () use ($raw, $employeeNo, $fullName, $actorId): string {
-                    return $this->processSingleRow($raw, $employeeNo, $fullName, $actorId);
+                $outcome = DB::transaction(function () use ($raw, $nikCode, $ktpNumber, $fullName, $actorId): string {
+                    return $this->processSingleRow($raw, $nikCode, $ktpNumber, $fullName, $actorId);
                 });
 
                 if ($outcome === 'created') {
@@ -141,9 +151,11 @@ class EmployeeImportService
                     $updatedCount++;
                 }
             } catch (Throwable $exception) {
+                $displayNik = $nikCode !== '' ? $nikCode : '-';
                 $failures[] = [
                     'row' => $rowNumber,
-                    'employee_no' => $employeeNo !== '' ? $employeeNo : '-',
+                    'nik' => $displayNik,
+                    'employee_no' => $displayNik,
                     'name' => $fullName !== '' ? $fullName : '-',
                     'reason' => $exception->getMessage(),
                 ];
@@ -161,12 +173,39 @@ class EmployeeImportService
     }
 
     /**
+     * Resolve Nomor Induk Karyawan (`nik`) and No. KTP (`ktp_number`), staying compatible
+     * with both the standardized 20-column template and legacy `employee_no` spreadsheets.
+     *
+     * @param  array<string, string>  $raw
+     * @return array{0: string, 1: string}
+     */
+    private function extractNikAndKtp(array $raw): array
+    {
+        $legacyCode = trim((string) ($raw['employee_no'] ?? $raw['employee_code'] ?? ''));
+        $ktpExplicit = trim((string) ($raw['ktp_number'] ?? $raw['national_id_number'] ?? ''));
+        $nikRaw = trim((string) ($raw['nik'] ?? ''));
+
+        if ($legacyCode !== '' && $ktpExplicit === '' && $nikRaw !== '') {
+            return [$legacyCode, $nikRaw];
+        }
+
+        $nikCode = $nikRaw !== '' ? $nikRaw : $legacyCode;
+
+        return [$nikCode, $ktpExplicit];
+    }
+
+    /**
      * @param  array<string, string>  $raw
      */
-    private function processSingleRow(array $raw, string $employeeNo, string $fullName, int $actorId): string
-    {
-        if ($employeeNo === '') {
-            throw new DomainException('Kolom employee_no wajib diisi.');
+    private function processSingleRow(
+        array $raw,
+        string $nikCode,
+        string $ktpNumber,
+        string $fullName,
+        int $actorId,
+    ): string {
+        if ($nikCode === '') {
+            throw new DomainException('Kolom nik (Nomor Induk Karyawan) wajib diisi.');
         }
 
         if ($fullName === '') {
@@ -176,7 +215,7 @@ class EmployeeImportService
         $emailRaw = strtolower(trim((string) ($raw['email'] ?? '')));
         $email = $emailRaw !== ''
             ? $emailRaw
-            : Str::slug($employeeNo, '.').'@hris.local';
+            : Str::slug($nikCode, '.').'@hris.local';
 
         if (! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new DomainException("Format email tidak valid: {$email}.");
@@ -196,18 +235,21 @@ class EmployeeImportService
             ? CarbonImmutable::parse($birthDate)->startOfDay()->addYears(Employee::RETIREMENT_AGE_YEARS)->toDateString()
             : null;
 
-        $deptName = trim((string) ($raw['department'] ?? 'General Operations'));
-        $department = $this->firstOrCreateDepartment($deptName !== '' ? $deptName : 'General Operations', $actorId);
+        $deptName = trim((string) ($raw['department'] ?? 'GA/IT'));
+        $department = $this->resolveOrCreateDepartment($deptName !== '' ? $deptName : 'GA/IT', $actorId);
 
-        $posTitle = trim((string) ($raw['position'] ?? 'Staff'));
-        $position = $this->firstOrCreatePosition($department, $posTitle !== '' ? $posTitle : 'Staff', $actorId);
+        $posTitle = trim((string) ($raw['position'] ?? 'Operator'));
+        $position = $this->resolveOrCreatePosition($posTitle !== '' ? $posTitle : 'Operator', $actorId);
 
         $workCategory = $this->normalizeWorkCategory($raw['work_category'] ?? null);
-        $workPattern = WorkPattern::query()
-            ->where('category', $workCategory)
-            ->orderBy('id')
-            ->first();
+        $patterns = $this->workPatternCalendarService->ensureDefaultPatterns();
+        $workPattern = $patterns
+            ->where('category', WorkPatternCategory::from($workCategory))
+            ->sortBy('rotation_order')
+            ->first()
+            ?? $patterns->first();
 
+        $employmentStatus = $this->normalizeEmploymentStatus($raw['employment_status'] ?? $raw['status'] ?? null);
         $roleName = $this->resolveAllowedRole($raw['role'] ?? null);
         $gender = $this->normalizeGender($raw['gender'] ?? null);
         $basicSalary = $this->normalizeMoney($raw['basic_salary'] ?? null);
@@ -220,36 +262,28 @@ class EmployeeImportService
 
         /** @var Employee|null $existingEmployee */
         $existingEmployee = Employee::withTrashed()
-            ->where('employee_code', $employeeNo)
+            ->where('employee_code', $nikCode)
             ->first();
 
         if ($existingEmployee !== null && $existingEmployee->trashed()) {
             $existingEmployee->restore();
         }
 
+        $previousWorkCategory = $existingEmployee?->work_category ?: WorkPatternCategory::NON_SHIFT->value;
+
         $user = $this->upsertUserAccount($existingEmployee, $email, $fullName, $roleName, $actorId);
 
-        $nik = trim((string) ($raw['nik'] ?? $raw['national_id_number'] ?? ''));
         $npwp = trim((string) ($raw['npwp'] ?? $raw['tax_id_number'] ?? ''));
+        $bpjsKes = trim((string) ($raw['bpjs_kesehatan'] ?? ''));
+        $bpjsTk = trim((string) ($raw['bpjs_ketenagakerjaan'] ?? ''));
         $bankName = trim((string) ($raw['bank_name'] ?? ''));
         $bankAccount = trim((string) ($raw['bank_account_number'] ?? ''));
         $phone = trim((string) ($raw['phone'] ?? $raw['phone_number'] ?? ''));
-        $fingerprintPin = trim((string) ($raw['fingerprint_pin'] ?? $raw['pin'] ?? ''));
-
-        if ($fingerprintPin !== '') {
-            $pinConflict = Employee::withTrashed()
-                ->where('fingerprint_pin', $fingerprintPin)
-                ->when($existingEmployee !== null, static fn ($q) => $q->where('id', '!=', $existingEmployee->id))
-                ->first();
-            if ($pinConflict !== null) {
-                throw new DomainException("Fingerprint PIN '{$fingerprintPin}' sudah digunakan oleh karyawan {$pinConflict->employee_code}.");
-            }
-        }
 
         $attributes = [
             'user_id' => $user->id,
-            'employee_code' => $employeeNo,
-            'fingerprint_pin' => $fingerprintPin !== '' ? $fingerprintPin : $existingEmployee?->fingerprint_pin,
+            'employee_code' => $nikCode,
+            'fingerprint_pin' => $nikCode,
             'full_name' => $fullName,
             'gender' => $gender,
             'date_of_birth' => $birthDate,
@@ -257,19 +291,28 @@ class EmployeeImportService
             'phone_number' => $phone !== '' ? $phone : $existingEmployee?->phone_number,
             'department_id' => $department->id,
             'position_id' => $position->id,
+            'shift_id' => $workPattern?->shift_id ?? $existingEmployee?->shift_id,
             'work_category' => $workCategory,
             'work_pattern_id' => $workPattern?->id ?? $existingEmployee?->work_pattern_id,
+            'manager_id' => null,
             'join_date' => $joinDate,
-            'status' => $existingEmployee?->status?->value ?? EmploymentStatus::PERMANENT->value,
+            'status' => $employmentStatus,
+            'salary_grade' => $position->level ?? $existingEmployee?->salary_grade,
             'basic_salary' => $basicSalary ?? $existingEmployee?->basic_salary,
             'bank_name' => $bankName !== '' ? $bankName : $existingEmployee?->bank_name,
         ];
 
-        if ($nik !== '') {
-            $attributes['national_id_number'] = $nik;
+        if ($ktpNumber !== '') {
+            $attributes['national_id_number'] = $ktpNumber;
         }
         if ($npwp !== '') {
             $attributes['tax_id_number'] = $npwp;
+        }
+        if ($bpjsKes !== '') {
+            $attributes['bpjs_kesehatan'] = $bpjsKes;
+        }
+        if ($bpjsTk !== '') {
+            $attributes['bpjs_ketenagakerjaan'] = $bpjsTk;
         }
         if ($bankAccount !== '') {
             $attributes['bank_account_number'] = $bankAccount;
@@ -286,6 +329,12 @@ class EmployeeImportService
             $outcome = 'created';
         }
 
+        $this->employeeOnboardingService->syncWorkCategorySchedule(
+            $employee,
+            $workCategory,
+            $outcome === 'created' || $previousWorkCategory !== $workCategory,
+        );
+
         $this->employeeOnboardingService->syncAnnualLeaveBalance(
             employee: $employee,
             targetQuota: $initialLeaveQuota,
@@ -297,14 +346,18 @@ class EmployeeImportService
             auditable: $employee,
             oldValues: null,
             newValues: [
+                'nik' => $employee->employee_code,
                 'employee_code' => $employee->employee_code,
+                'fingerprint_pin' => $employee->fingerprint_pin,
                 'full_name' => $employee->full_name,
                 'department' => $department->name,
                 'position' => $position->title,
+                'work_category' => $workCategory,
+                'employment_status' => $employmentStatus,
                 'role' => $roleName->value,
                 'retirement_date' => $employee->retirement_date?->toDateString(),
                 'initial_leave_balance' => $initialLeaveQuota,
-                'pii_encrypted' => $nik !== '' || $npwp !== '' || $bankAccount !== '',
+                'pii_encrypted' => $ktpNumber !== '' || $npwp !== '' || $bankAccount !== '',
             ],
             actorId: $actorId,
         );
@@ -362,17 +415,47 @@ class EmployeeImportService
         return $user;
     }
 
-    private function firstOrCreateDepartment(string $name, int $actorId): Department
+    private function resolveOrCreateDepartment(string $name, int $actorId): Department
     {
+        $needle = mb_strtolower(trim($name));
+
+        $aliases = [
+            'eng' => 'Engineering (ENG)',
+            'engineering' => 'Engineering (ENG)',
+            'acct & fin' => 'ACCT & FIN',
+            'acct&fin' => 'ACCT & FIN',
+            'finance' => 'ACCT & FIN',
+            'accounting' => 'ACCT & FIN',
+            'hr' => 'Human Resource (HRD)',
+            'hrd' => 'Human Resource (HRD)',
+            'human resource' => 'Human Resource (HRD)',
+            'ga/it' => 'GA/IT',
+            'ga' => 'GA/IT',
+            'it' => 'GA/IT',
+            'inj' => 'Injection (INJ)',
+            'injection' => 'Injection (INJ)',
+            'assy' => 'Assembly (ASSY)',
+            'assembly' => 'Assembly (ASSY)',
+            'tooling' => 'Tooling',
+            'qa-qc' => 'QA-QC',
+            'qa' => 'QA-QC',
+            'qc' => 'QA-QC',
+            'iso' => 'ISO',
+        ];
+
+        $canonicalName = $aliases[$needle] ?? $name;
+
         $existing = Department::query()
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+            ->whereRaw('LOWER(name) = ?', [mb_strtolower($canonicalName)])
+            ->orWhereRaw('LOWER(name) = ?', [$needle])
+            ->orWhereRaw('LOWER(code) = ?', [$needle])
             ->first();
 
         if ($existing !== null) {
             return $existing;
         }
 
-        $baseCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $name) ?: 'DEPT');
+        $baseCode = strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $canonicalName) ?: 'DEPT');
         $baseCode = substr($baseCode, 0, 12);
         $code = $baseCode;
         $counter = 1;
@@ -382,18 +465,21 @@ class EmployeeImportService
 
         return Department::query()->create([
             'code' => $code,
-            'name' => $name,
+            'name' => $canonicalName,
             'is_active' => true,
             'created_by' => $actorId,
             'updated_by' => $actorId,
         ]);
     }
 
-    private function firstOrCreatePosition(Department $department, string $title, int $actorId): Position
+    private function resolveOrCreatePosition(string $title, int $actorId): Position
     {
+        $needle = mb_strtolower(trim($title));
+
         $existing = Position::query()
-            ->where('department_id', $department->id)
-            ->whereRaw('LOWER(title) = ?', [mb_strtolower($title)])
+            ->whereRaw('LOWER(title) = ?', [$needle])
+            ->orWhereRaw('LOWER(code) = ?', [$needle])
+            ->orderByRaw('CASE WHEN department_id IS NULL THEN 0 ELSE 1 END')
             ->first();
 
         if ($existing !== null) {
@@ -409,7 +495,7 @@ class EmployeeImportService
         }
 
         return Position::query()->create([
-            'department_id' => $department->id,
+            'department_id' => null,
             'code' => $code,
             'title' => $title,
             'level' => 'S1',
@@ -421,8 +507,8 @@ class EmployeeImportService
 
     private function normalizeWorkCategory(?string $raw): string
     {
-        $val = strtoupper(trim((string) $raw));
-        if ($val === '' || $val === 'NON_SHIFT' || $val === 'NON-SHIFT' || $val === 'REGULER') {
+        $val = strtoupper(str_replace(['-', ' '], '_', trim((string) $raw)));
+        if ($val === '' || $val === 'NON_SHIFT' || $val === 'REGULER') {
             return WorkPatternCategory::NON_SHIFT->value;
         }
 
@@ -430,7 +516,24 @@ class EmployeeImportService
             return WorkPatternCategory::SHIFT->value;
         }
 
-        throw new DomainException("work_category '{$raw}' tidak valid. Gunakan NON_SHIFT atau SHIFT.");
+        throw new DomainException("work_category '{$raw}' tidak valid. Gunakan Shift atau Non Shift.");
+    }
+
+    private function normalizeEmploymentStatus(?string $raw): string
+    {
+        $val = strtoupper(trim((string) $raw));
+        if ($val === '') {
+            return EmploymentStatus::PERMANENT->value;
+        }
+
+        return match ($val) {
+            'PKWTT', 'PERMANENT', 'TETAP' => EmploymentStatus::PERMANENT->value,
+            'PKWT', 'CONTRACT', 'KONTRAK' => EmploymentStatus::CONTRACT->value,
+            'PROBATION', 'PERCOBAAN' => EmploymentStatus::PROBATION->value,
+            'RETIRED', 'PENSIUN' => EmploymentStatus::RETIRED->value,
+            'TERMINATED', 'RESIGN', 'NONAKTIF' => EmploymentStatus::TERMINATED->value,
+            default => throw new DomainException("employment_status '{$raw}' tidak valid (gunakan PKWTT, PKWT, atau Probation)."),
+        };
     }
 
     private function resolveAllowedRole(?string $raw): RoleName

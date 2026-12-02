@@ -87,9 +87,9 @@ class EmployeeUpdateTest extends TestCase
             'bank_name' => 'BCA',
         ]);
 
-        // 1. Update organization, user profile, personal family fields, and bank_account_number while leaving national_id_number blank
+        // 1. Update organization, user profile, personal family fields, BPJS, work_category, and bank_account_number while leaving national_id_number blank
         $response = $this->actingAs($hrAdmin)->putJson(route('core-hr.employees.update', $employee->id), [
-            'employee_code' => 'EMP-UPD-001',
+            'nik' => 'EMP-UPD-001',
             'full_name' => 'Andi Pratama Putra',
             'email' => 'andi.new@hris.local',
             'phone_number' => '081299998888',
@@ -98,26 +98,32 @@ class EmployeeUpdateTest extends TestCase
             'dependents_count' => 2,
             'department_id' => $newDepartment->id,
             'position_id' => $newPosition->id,
-            'manager_id' => $managerEmployee->id,
+            'work_category' => 'Non Shift',
             'join_date' => '2026-01-10',
             'status' => EmploymentStatus::PERMANENT->value,
             'salary_grade' => 'S3',
-            'national_id_number' => '', // Blank should preserve existing encrypted NIK
+            'national_id_number' => '', // Blank should preserve existing encrypted KTP
             'tax_id_number' => '099999999999000',
+            'bpjs_kesehatan' => '0009988776655',
+            'bpjs_ketenagakerjaan' => '12000099887',
             'bank_account_number' => '888999000111',
             'bank_name' => 'Bank Mandiri',
         ]);
 
         $response->assertOk()
+            ->assertJsonPath('data.nik', 'EMP-UPD-001')
+            ->assertJsonPath('data.fingerprint_pin', 'EMP-UPD-001')
             ->assertJsonPath('data.full_name', 'Andi Pratama Putra')
             ->assertJsonPath('data.phone_number', '081299998888')
             ->assertJsonPath('data.address', 'Jl. Sudirman Kav. 21, Jakarta Selatan')
             ->assertJsonPath('data.marital_status', MaritalStatus::MARRIED->value)
             ->assertJsonPath('data.dependents_count', 2)
+            ->assertJsonPath('data.work_category', 'NON_SHIFT')
+            ->assertJsonPath('data.bpjs_kesehatan', '0009988776655')
+            ->assertJsonPath('data.bpjs_ketenagakerjaan', '12000099887')
             ->assertJsonPath('data.status', EmploymentStatus::PERMANENT->value)
             ->assertJsonPath('data.department.id', $newDepartment->id)
-            ->assertJsonPath('data.position.id', $newPosition->id)
-            ->assertJsonPath('data.manager.id', $managerEmployee->id);
+            ->assertJsonPath('data.position.id', $newPosition->id);
 
         $employee->refresh();
         $employeeUser->refresh();

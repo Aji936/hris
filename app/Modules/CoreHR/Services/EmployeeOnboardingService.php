@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\CoreHR\Services;
 
 use App\Models\User;
+use App\Modules\Attendance\Enums\WorkPatternCategory;
 use App\Modules\Attendance\Models\LeaveBalance;
 use App\Modules\Attendance\Models\LeaveRequest;
 use App\Modules\Attendance\Models\LeaveType;
+use App\Modules\Attendance\Models\ShiftSchedule;
+use App\Modules\Attendance\Models\WorkPattern;
+use App\Modules\Attendance\Services\ShiftScheduleService;
+use App\Modules\Attendance\Services\WorkPatternCalendarService;
 use App\Modules\CoreHR\Contracts\EmployeeRepositoryInterface;
 use App\Modules\CoreHR\Contracts\PositionRepositoryInterface;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
@@ -33,13 +38,15 @@ class EmployeeOnboardingService
         private readonly EmployeeRepositoryInterface $employeeRepository,
         private readonly PositionRepositoryInterface $positionRepository,
         private readonly AuditLogService $auditLogService,
+        private readonly WorkPatternCalendarService $workPatternCalendarService,
+        private readonly ShiftScheduleService $shiftScheduleService,
     ) {}
 
     /**
      * Complete transactional employee onboarding:
-     * 1. Validates department-position alignment.
+     * 1. Validates department-position alignment (supports cross-department master positions).
      * 2. Creates or links the User account and assigns the Employee role.
-     * 3. Persists the Employee record with encrypted PII.
+     * 3. Persists the Employee record with fingerprint_pin synced to NIK and work_category linked to Attendance.
      * 4. Records an immutable audit trail and dispatches EmployeeOnboarded.
      *
      * @param  array<string, mixed>  $payload
@@ -49,7 +56,7 @@ class EmployeeOnboardingService
         return DB::transaction(function () use ($payload): Employee {
             $position = $this->positionRepository->findOrFail((int) $payload['position_id']);
 
-            if ((int) $position->department_id !== (int) $payload['department_id']) {
+            if ($position->department_id !== null && (int) $position->department_id !== (int) $payload['department_id']) {
                 throw new DomainException('Selected position does not belong to the specified department.');
             }
 
@@ -66,14 +73,17 @@ class EmployeeOnboardingService
                 $maritalStatus = $maritalStatus->value;
             }
 
+            $nikCode = trim((string) ($payload['employee_code'] ?? $payload['nik'] ?? ''));
+            $workCategory = $this->normalizeWorkCategory($payload['work_category'] ?? null);
+            $workPattern = $this->resolveDefaultWorkPattern($workCategory);
+
             /** @var Employee $employee */
             $employee = $this->employeeRepository->create([
                 'user_id' => $user->id,
-                'employee_code' => $payload['employee_code'],
-                'fingerprint_pin' => isset($payload['fingerprint_pin']) && trim((string) $payload['fingerprint_pin']) !== ''
-                    ? trim((string) $payload['fingerprint_pin'])
-                    : null,
+                'employee_code' => $nikCode,
+                'fingerprint_pin' => $nikCode,
                 'full_name' => $payload['full_name'] ?? $user->name,
+                'gender' => $payload['gender'] ?? null,
                 'date_of_birth' => $payload['date_of_birth'] ?? null,
                 'retirement_date' => $payload['retirement_date'] ?? null,
                 'phone_number' => $payload['phone_number'] ?? null,
@@ -82,17 +92,23 @@ class EmployeeOnboardingService
                 'dependents_count' => isset($payload['dependents_count']) ? (int) $payload['dependents_count'] : 0,
                 'department_id' => (int) $payload['department_id'],
                 'position_id' => (int) $payload['position_id'],
-                'shift_id' => isset($payload['shift_id']) ? (int) $payload['shift_id'] : null,
-                'manager_id' => isset($payload['manager_id']) ? (int) $payload['manager_id'] : null,
+                'shift_id' => isset($payload['shift_id']) ? (int) $payload['shift_id'] : $workPattern?->shift_id,
+                'work_category' => $workCategory,
+                'work_pattern_id' => $workPattern?->id,
+                'manager_id' => null,
                 'join_date' => $payload['join_date'],
                 'status' => $status,
-                'salary_grade' => $payload['salary_grade'] ?? null,
+                'salary_grade' => $payload['salary_grade'] ?? $position->level,
                 'basic_salary' => $payload['basic_salary'] ?? null,
                 'national_id_number' => $payload['national_id_number'] ?? null,
                 'tax_id_number' => $payload['tax_id_number'] ?? null,
+                'bpjs_kesehatan' => $payload['bpjs_kesehatan'] ?? null,
+                'bpjs_ketenagakerjaan' => $payload['bpjs_ketenagakerjaan'] ?? null,
                 'bank_account_number' => $payload['bank_account_number'] ?? null,
                 'bank_name' => $payload['bank_name'] ?? null,
             ]);
+
+            $this->syncWorkCategorySchedule($employee, $workCategory, true);
 
             $this->auditLogService->record(
                 event: 'employee.onboarded',
@@ -100,7 +116,10 @@ class EmployeeOnboardingService
                 oldValues: null,
                 newValues: $this->sanitizeAuditPayload([
                     'user_id' => $user->id,
+                    'nik' => $employee->employee_code,
                     'employee_code' => $employee->employee_code,
+                    'fingerprint_pin' => $employee->fingerprint_pin,
+                    'work_category' => $employee->work_category,
                     'date_of_birth' => $employee->date_of_birth?->toDateString(),
                     'retirement_date' => $employee->retirement_date?->toDateString(),
                     'phone_number' => $employee->phone_number,
@@ -109,12 +128,13 @@ class EmployeeOnboardingService
                     'dependents_count' => $employee->dependents_count,
                     'department_id' => $employee->department_id,
                     'position_id' => $employee->position_id,
-                    'manager_id' => $employee->manager_id,
                     'join_date' => $employee->join_date?->toDateString(),
                     'status' => $employee->status->value,
                     'salary_grade' => $employee->salary_grade,
                     'national_id_number' => $payload['national_id_number'] ?? null,
                     'tax_id_number' => $payload['tax_id_number'] ?? null,
+                    'bpjs_kesehatan' => $employee->bpjs_kesehatan,
+                    'bpjs_ketenagakerjaan' => $employee->bpjs_ketenagakerjaan,
                     'bank_account_number' => $payload['bank_account_number'] ?? null,
                     'bank_name' => $employee->bank_name,
                 ]),
@@ -131,7 +151,7 @@ class EmployeeOnboardingService
                 );
             }
 
-            return $employee->load(['user', 'department', 'position', 'manager', 'leaveBalances.leaveType']);
+            return $employee->load(['user', 'department', 'position', 'leaveBalances.leaveType']);
         });
     }
 
@@ -153,16 +173,14 @@ class EmployeeOnboardingService
 
             $position = $this->positionRepository->findOrFail($positionId);
 
-            if ((int) $position->department_id !== $departmentId) {
+            if ($position->department_id !== null && (int) $position->department_id !== $departmentId) {
                 throw new DomainException('Selected position does not belong to the specified department.');
             }
 
-            if (array_key_exists('manager_id', $payload) && $payload['manager_id'] !== null && (int) $payload['manager_id'] === (int) $employee->id) {
-                throw new DomainException('An employee cannot be assigned as their own manager.');
-            }
-
             $oldSnapshot = $this->sanitizeAuditPayload([
+                'nik' => $employee->employee_code,
                 'employee_code' => $employee->employee_code,
+                'fingerprint_pin' => $employee->fingerprint_pin,
                 'full_name' => $employee->full_name,
                 'email' => $employee->user?->email,
                 'date_of_birth' => $employee->date_of_birth?->toDateString(),
@@ -174,10 +192,12 @@ class EmployeeOnboardingService
                 'department_id' => $employee->department_id,
                 'position_id' => $employee->position_id,
                 'shift_id' => $employee->shift_id,
-                'manager_id' => $employee->manager_id,
+                'work_category' => $employee->work_category,
                 'status' => $employee->status->value,
                 'salary_grade' => $employee->salary_grade,
                 'basic_salary' => $employee->basic_salary !== null ? (string) $employee->basic_salary : null,
+                'bpjs_kesehatan' => $employee->bpjs_kesehatan,
+                'bpjs_ketenagakerjaan' => $employee->bpjs_ketenagakerjaan,
                 'bank_name' => $employee->bank_name,
             ]);
 
@@ -204,6 +224,22 @@ class EmployeeOnboardingService
                 }
             }
 
+            $previousWorkCategory = $employee->work_category ?: WorkPatternCategory::NON_SHIFT->value;
+            $workCategory = array_key_exists('work_category', $payload)
+                ? $this->normalizeWorkCategory((string) $payload['work_category'])
+                : $previousWorkCategory;
+
+            $workPattern = $this->resolveDefaultWorkPattern($workCategory);
+
+            $nikCode = trim((string) ($payload['employee_code'] ?? $employee->employee_code));
+            $payload['employee_code'] = $nikCode;
+            $payload['fingerprint_pin'] = $nikCode;
+            $payload['work_category'] = $workCategory;
+            if ($workPattern !== null) {
+                $payload['work_pattern_id'] = $workPattern->id;
+                $payload['shift_id'] = $workPattern->shift_id ?? $employee->shift_id;
+            }
+
             $userUpdates = [];
             if (isset($payload['full_name']) && trim((string) $payload['full_name']) !== '') {
                 $userUpdates['name'] = trim((string) $payload['full_name']);
@@ -220,10 +256,13 @@ class EmployeeOnboardingService
                 $employeePayload['email'],
                 $employeePayload['initial_leave_balance'],
                 $employeePayload['annual_leave_quota'],
+                $employeePayload['manager_id'],
             );
 
             /** @var Employee $updated */
             $updated = $this->employeeRepository->update($employee, $employeePayload);
+
+            $this->syncWorkCategorySchedule($updated, $workCategory, $previousWorkCategory !== $workCategory);
 
             if ($userUpdates !== [] && $updated->user !== null) {
                 $updated->user->update($userUpdates);
@@ -238,6 +277,7 @@ class EmployeeOnboardingService
             }
 
             $auditNewValues = $payload;
+            $auditNewValues['nik'] = $updated->employee_code;
             $auditNewValues['date_of_birth'] = $updated->date_of_birth?->toDateString();
             $auditNewValues['retirement_date'] = $updated->retirement_date?->toDateString();
 
@@ -248,7 +288,7 @@ class EmployeeOnboardingService
                 newValues: $this->sanitizeAuditPayload($auditNewValues),
             );
 
-            return $updated->load(['user', 'department', 'position', 'manager', 'leaveBalances.leaveType']);
+            return $updated->load(['user', 'department', 'position', 'leaveBalances.leaveType']);
         });
     }
 
@@ -269,6 +309,55 @@ class EmployeeOnboardingService
 
             return $deleted;
         });
+    }
+
+    public function syncWorkCategorySchedule(Employee $employee, string $workCategory, bool $categoryChanged): void
+    {
+        if ($workCategory === WorkPatternCategory::SHIFT->value) {
+            $hasFutureShift = ShiftSchedule::query()
+                ->where('employee_id', $employee->id)
+                ->whereDate('schedule_date', '>=', now()->toDateString())
+                ->exists();
+
+            if ($categoryChanged || ! $hasFutureShift) {
+                $startDate = now()->toDateString();
+                $endDate = now()->addDays(27)->toDateString();
+                $this->shiftScheduleService->generateBiWeeklyRotation(
+                    startDate: $startDate,
+                    endDate: $endDate,
+                    initialShiftCode: 'SHIFT_1',
+                    employeeIds: [$employee->id],
+                );
+            }
+        } elseif ($categoryChanged) {
+            ShiftSchedule::query()
+                ->where('employee_id', $employee->id)
+                ->where('source', 'AUTO_ROTATION')
+                ->whereDate('schedule_date', '>=', now()->toDateString())
+                ->delete();
+        }
+    }
+
+    private function normalizeWorkCategory(?string $raw): string
+    {
+        $val = strtoupper(str_replace(['-', ' '], '_', trim((string) $raw)));
+
+        if ($val === WorkPatternCategory::SHIFT->value) {
+            return WorkPatternCategory::SHIFT->value;
+        }
+
+        return WorkPatternCategory::NON_SHIFT->value;
+    }
+
+    private function resolveDefaultWorkPattern(string $workCategory): ?WorkPattern
+    {
+        $patterns = $this->workPatternCalendarService->ensureDefaultPatterns();
+
+        return $patterns
+            ->where('category', WorkPatternCategory::from($workCategory))
+            ->sortBy('rotation_order')
+            ->first()
+            ?? $patterns->first();
     }
 
     /**

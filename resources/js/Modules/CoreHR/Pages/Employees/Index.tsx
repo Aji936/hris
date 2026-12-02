@@ -47,6 +47,7 @@ import {
     type LeaveTypeMasterItem,
     type MaritalStatus,
     type PositionSummary,
+    type WorkCategory,
 } from '../../types';
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -124,13 +125,15 @@ type EmployeeFormData = {
     dependents_count: string;
     department_id: string;
     position_id: string;
-    manager_id: string;
+    work_category: WorkCategory;
     join_date: string;
     status: EmploymentStatus;
     salary_grade: string;
     bank_name: string;
     national_id_number: string;
     tax_id_number: string;
+    bpjs_kesehatan: string;
+    bpjs_ketenagakerjaan: string;
     bank_account_number: string;
     initial_leave_balance: string;
 };
@@ -167,6 +170,7 @@ interface ImportReportSummary {
     default_password: string;
     failures: Array<{
         row: number;
+        nik?: string;
         employee_no: string;
         name: string;
         reason: string;
@@ -178,7 +182,6 @@ export default function EmployeeDirectoryIndex({
     departments = [],
     positions = [],
     leaveTypes = [],
-    managerOptions = [],
     canManage = false,
 }: EmployeeDirectoryPageProps) {
     const page = usePage<SharedData>();
@@ -209,13 +212,15 @@ export default function EmployeeDirectoryIndex({
         dependents_count: '0',
         department_id: departments[0] ? String(departments[0].id) : '',
         position_id: positions[0] ? String(positions[0].id) : '',
-        manager_id: 'none',
+        work_category: 'NON_SHIFT',
         join_date: new Date().toISOString().slice(0, 10),
         status: 'PROBATION',
-        salary_grade: 'S1',
+        salary_grade: positions[0]?.level ?? 'S1',
         bank_name: 'BCA',
         national_id_number: '',
         tax_id_number: '',
+        bpjs_kesehatan: '',
+        bpjs_ketenagakerjaan: '',
         bank_account_number: '',
         initial_leave_balance: '12',
     });
@@ -234,13 +239,15 @@ export default function EmployeeDirectoryIndex({
         dependents_count: '0',
         department_id: '',
         position_id: '',
-        manager_id: 'none',
+        work_category: 'NON_SHIFT',
         join_date: '',
         status: 'PERMANENT',
         salary_grade: '',
         bank_name: '',
         national_id_number: '',
         tax_id_number: '',
+        bpjs_kesehatan: '',
+        bpjs_ketenagakerjaan: '',
         bank_account_number: '',
         initial_leave_balance: '12',
     });
@@ -271,7 +278,8 @@ export default function EmployeeDirectoryIndex({
 
     const openCreateEmployeeModal = (): void => {
         const defaultDeptId = departments[0] ? String(departments[0].id) : '';
-        const defaultPos = positions.find((p) => String(p.department_id) === defaultDeptId) ?? positions[0];
+        const defaultPos =
+            positions.find((p) => !p.department_id || String(p.department_id) === defaultDeptId) ?? positions[0];
         const defaultDob = '1995-05-15';
         createEmployeeForm.setData({
             employee_code: '',
@@ -287,13 +295,15 @@ export default function EmployeeDirectoryIndex({
             dependents_count: '0',
             department_id: defaultDeptId,
             position_id: defaultPos ? String(defaultPos.id) : '',
-            manager_id: 'none',
+            work_category: 'NON_SHIFT',
             join_date: new Date().toISOString().slice(0, 10),
             status: 'PROBATION',
             salary_grade: defaultPos?.level ?? 'S1',
             bank_name: 'BCA',
             national_id_number: '',
             tax_id_number: '',
+            bpjs_kesehatan: '',
+            bpjs_ketenagakerjaan: '',
             bank_account_number: '',
             initial_leave_balance: '12',
         });
@@ -306,11 +316,12 @@ export default function EmployeeDirectoryIndex({
 
         createEmployeeForm.transform((data) => ({
             ...data,
+            nik: data.employee_code,
+            fingerprint_pin: data.employee_code,
             retirement_date: data.retirement_date.trim() === '' ? null : data.retirement_date,
             dependents_count: Number(data.dependents_count || 0),
             department_id: Number(data.department_id),
             position_id: Number(data.position_id),
-            manager_id: data.manager_id === 'none' || data.manager_id === '' ? null : Number(data.manager_id),
             password: data.password.trim() === '' ? undefined : data.password,
             initial_leave_balance: data.initial_leave_balance === '' ? 12 : Number(data.initial_leave_balance),
         }));
@@ -323,9 +334,10 @@ export default function EmployeeDirectoryIndex({
     const openEditEmployee = (emp: EmployeeSummary): void => {
         setEditingEmployee(emp);
         const dob = emp.date_of_birth ?? '1995-05-15';
+        const nikValue = emp.nik ?? emp.employee_code;
         employeeForm.setData({
-            employee_code: emp.employee_code,
-            fingerprint_pin: emp.fingerprint_pin ?? '',
+            employee_code: nikValue,
+            fingerprint_pin: nikValue,
             full_name: emp.full_name,
             email: emp.user?.email ?? '',
             password: '',
@@ -337,13 +349,15 @@ export default function EmployeeDirectoryIndex({
             dependents_count: String(emp.dependents_count ?? 0),
             department_id: emp.department ? String(emp.department.id) : '',
             position_id: emp.position ? String(emp.position.id) : '',
-            manager_id: emp.manager ? String(emp.manager.id) : 'none',
+            work_category: emp.work_category ?? 'NON_SHIFT',
             join_date: emp.join_date ?? '',
             status: emp.status,
             salary_grade: emp.salary_grade ?? '',
             bank_name: emp.bank_name ?? '',
-            national_id_number: emp.national_id_number ?? '',
+            national_id_number: emp.ktp_number ?? emp.national_id_number ?? '',
             tax_id_number: emp.tax_id_number ?? '',
+            bpjs_kesehatan: emp.bpjs_kesehatan ?? '',
+            bpjs_ketenagakerjaan: emp.bpjs_ketenagakerjaan ?? '',
             bank_account_number: emp.bank_account_number ?? '',
             initial_leave_balance: String(emp.annual_leave_quota ?? 12),
         });
@@ -358,11 +372,12 @@ export default function EmployeeDirectoryIndex({
 
         employeeForm.transform((data) => ({
             ...data,
+            nik: data.employee_code,
+            fingerprint_pin: data.employee_code,
             retirement_date: data.retirement_date.trim() === '' ? null : data.retirement_date,
             dependents_count: Number(data.dependents_count || 0),
             department_id: Number(data.department_id),
             position_id: Number(data.position_id),
-            manager_id: data.manager_id === 'none' || data.manager_id === '' ? null : Number(data.manager_id),
             initial_leave_balance:
                 data.initial_leave_balance === '' ? undefined : Number(data.initial_leave_balance),
         }));
@@ -420,7 +435,7 @@ export default function EmployeeDirectoryIndex({
 
         positionForm.transform((data) => ({
             ...data,
-            department_id: Number(data.department_id),
+            department_id: data.department_id === '' ? null : Number(data.department_id),
             base_salary_min: data.base_salary_min === '' ? null : data.base_salary_min,
             base_salary_max: data.base_salary_max === '' ? null : data.base_salary_max,
         }));
@@ -459,11 +474,17 @@ export default function EmployeeDirectoryIndex({
     };
 
     const filteredCreatePositions = positions.filter(
-        (pos) => !createEmployeeForm.data.department_id || String(pos.department_id) === createEmployeeForm.data.department_id,
+        (pos) =>
+            !pos.department_id ||
+            !createEmployeeForm.data.department_id ||
+            String(pos.department_id) === createEmployeeForm.data.department_id,
     );
 
     const filteredPositions = positions.filter(
-        (pos) => !employeeForm.data.department_id || String(pos.department_id) === employeeForm.data.department_id,
+        (pos) =>
+            !pos.department_id ||
+            !employeeForm.data.department_id ||
+            String(pos.department_id) === employeeForm.data.department_id,
     );
 
     const createEmpErrors = createEmployeeForm.errors as Record<string, string | undefined>;
@@ -566,9 +587,10 @@ export default function EmployeeDirectoryIndex({
                                 <table className="w-full text-left text-sm">
                                     <thead className="bg-muted/50 border-b text-xs uppercase">
                                         <tr>
-                                            <th className="px-4 py-3">Code</th>
+                                            <th className="px-4 py-3">NIK</th>
                                             <th className="px-4 py-3">Employee &amp; Contact</th>
                                             <th className="px-4 py-3">Department &amp; Position</th>
+                                            <th className="px-4 py-3">Kategori Kerja</th>
                                             <th className="px-4 py-3">Age &amp; Retirement (55y)</th>
                                             <th className="px-4 py-3">Family / PTKP</th>
                                             <th className="px-4 py-3">Status</th>
@@ -578,14 +600,19 @@ export default function EmployeeDirectoryIndex({
                                     <tbody className="divide-y">
                                         {employees.data.length === 0 ? (
                                             <tr>
-                                                <td colSpan={7} className="text-muted-foreground px-4 py-8 text-center">
+                                                <td colSpan={8} className="text-muted-foreground px-4 py-8 text-center">
                                                     No employee records found.
                                                 </td>
                                             </tr>
                                         ) : (
                                             employees.data.map((employee) => (
                                                 <tr key={employee.id} className="hover:bg-muted/30 transition-colors">
-                                                    <td className="px-4 py-3 font-mono text-xs">{employee.employee_code}</td>
+                                                    <td className="px-4 py-3 font-mono text-xs">
+                                                        <p className="font-semibold">{employee.nik ?? employee.employee_code}</p>
+                                                        <p className="text-muted-foreground text-[11px]">
+                                                            PIN: {employee.fingerprint_pin ?? employee.employee_code}
+                                                        </p>
+                                                    </td>
                                                     <td className="px-4 py-3">
                                                         <p className="font-medium">{employee.full_name}</p>
                                                         {employee.user?.email && (
@@ -604,6 +631,14 @@ export default function EmployeeDirectoryIndex({
                                                             {employee.position?.title ?? '-'}
                                                             {employee.salary_grade ? ` (${employee.salary_grade})` : ''}
                                                         </p>
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <Badge
+                                                            variant={employee.work_category === 'SHIFT' ? 'default' : 'secondary'}
+                                                            className="font-medium"
+                                                        >
+                                                            {employee.work_category === 'SHIFT' ? 'Shift' : 'Non Shift'}
+                                                        </Badge>
                                                     </td>
                                                     <td className="px-4 py-3">
                                                         <div className="flex flex-col gap-1">
@@ -849,7 +884,7 @@ export default function EmployeeDirectoryIndex({
                                     )}
                                 </div>
                                 <DialogDescription>
-                                    {viewingEmployee.employee_code} • {viewingEmployee.department?.name ?? '-'} ({viewingEmployee.position?.title ?? '-'})
+                                    NIK: {viewingEmployee.nik ?? viewingEmployee.employee_code} • {viewingEmployee.department?.name ?? '-'} ({viewingEmployee.position?.title ?? '-'})
                                 </DialogDescription>
                             </DialogHeader>
 
@@ -902,12 +937,49 @@ export default function EmployeeDirectoryIndex({
 
                             <div className="grid grid-cols-2 gap-3 rounded-lg border p-4 text-sm">
                                 <div>
+                                    <p className="text-muted-foreground text-xs">NIK (Nomor Induk Karyawan)</p>
+                                    <p className="font-mono text-xs font-semibold">
+                                        {viewingEmployee.nik ?? viewingEmployee.employee_code}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground text-xs">Fingerprint PIN</p>
+                                    <p className="font-mono text-xs font-medium">
+                                        {viewingEmployee.fingerprint_pin ?? viewingEmployee.employee_code}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground text-xs">Kategori Kerja</p>
+                                    <Badge
+                                        variant={viewingEmployee.work_category === 'SHIFT' ? 'default' : 'secondary'}
+                                        className="mt-0.5"
+                                    >
+                                        {viewingEmployee.work_category === 'SHIFT'
+                                            ? 'Shift (Rotasi 2 Mingguan)'
+                                            : 'Non Shift (Reguler)'}
+                                    </Badge>
+                                </div>
+                                <div>
                                     <p className="text-muted-foreground text-xs">Join Date</p>
                                     <p className="font-mono text-xs font-medium">{viewingEmployee.join_date}</p>
                                 </div>
                                 <div>
-                                    <p className="text-muted-foreground text-xs">Direct Manager</p>
-                                    <p className="font-medium">{viewingEmployee.manager?.full_name ?? '-'}</p>
+                                    <p className="text-muted-foreground text-xs">No. KTP</p>
+                                    <p className="font-mono text-xs font-medium">
+                                        {viewingEmployee.ktp_number ?? viewingEmployee.national_id_number ?? '-'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground text-xs">NPWP</p>
+                                    <p className="font-mono text-xs font-medium">{viewingEmployee.tax_id_number ?? '-'}</p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground text-xs">BPJS Kesehatan</p>
+                                    <p className="font-mono text-xs font-medium">{viewingEmployee.bpjs_kesehatan ?? '-'}</p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground text-xs">BPJS Ketenagakerjaan</p>
+                                    <p className="font-mono text-xs font-medium">{viewingEmployee.bpjs_ketenagakerjaan ?? '-'}</p>
                                 </div>
                                 <div>
                                     <p className="text-muted-foreground text-xs">Bank Name</p>
@@ -970,12 +1042,19 @@ export default function EmployeeDirectoryIndex({
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="grid gap-2">
-                                <Label htmlFor="new_emp_code">Employee Code</Label>
+                                <Label htmlFor="new_emp_code">NIK (Nomor Induk Karyawan)</Label>
                                 <Input
                                     id="new_emp_code"
                                     value={createEmployeeForm.data.employee_code}
-                                    onChange={(e) => createEmployeeForm.setData('employee_code', e.target.value)}
-                                    placeholder="EMP-2026-0011"
+                                    onChange={(e) => {
+                                        const nikVal = e.target.value;
+                                        createEmployeeForm.setData((prev) => ({
+                                            ...prev,
+                                            employee_code: nikVal,
+                                            fingerprint_pin: nikVal,
+                                        }));
+                                    }}
+                                    placeholder="Contoh: 20260011"
                                     required
                                 />
                                 {createEmpErrors.employee_code && (
@@ -997,16 +1076,17 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="new_fingerprint_pin">Fingerprint PIN (ID Mesin Absen)</Label>
+                                <Label htmlFor="new_fingerprint_pin">Fingerprint PIN (Otomatis = NIK)</Label>
                                 <Input
                                     id="new_fingerprint_pin"
                                     value={createEmployeeForm.data.fingerprint_pin}
-                                    onChange={(e) => createEmployeeForm.setData('fingerprint_pin', e.target.value)}
-                                    placeholder="Contoh: 101"
+                                    readOnly
+                                    className="bg-muted text-muted-foreground cursor-not-allowed font-mono"
+                                    placeholder="Otomatis mengikuti NIK"
                                 />
-                                {createEmpErrors.fingerprint_pin && (
-                                    <p className="text-destructive text-xs">{createEmpErrors.fingerprint_pin}</p>
-                                )}
+                                <p className="text-muted-foreground text-xs">
+                                    Otomatis terisi sama persis dengan NIK untuk sinkronisasi mesin absensi.
+                                </p>
                             </div>
 
                             <div className="grid gap-2">
@@ -1126,7 +1206,9 @@ export default function EmployeeDirectoryIndex({
                                     value={createEmployeeForm.data.department_id}
                                     onValueChange={(value) => {
                                         createEmployeeForm.setData('department_id', value);
-                                        const firstDeptPos = positions.find((p) => String(p.department_id) === value);
+                                        const firstDeptPos = positions.find(
+                                            (p) => !p.department_id || String(p.department_id) === value,
+                                        );
                                         if (firstDeptPos) {
                                             createEmployeeForm.setData('position_id', String(firstDeptPos.id));
                                         }
@@ -1165,6 +1247,28 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
+                                <Label htmlFor="new_emp_work_category">Kategori Kerja (Wajib)</Label>
+                                <Select
+                                    value={createEmployeeForm.data.work_category}
+                                    onValueChange={(value) =>
+                                        createEmployeeForm.setData('work_category', value as WorkCategory)
+                                    }
+                                    required
+                                >
+                                    <SelectTrigger id="new_emp_work_category">
+                                        <SelectValue placeholder="Pilih Kategori Kerja" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="NON_SHIFT">Non Shift (Jadwal Reguler)</SelectItem>
+                                        <SelectItem value="SHIFT">Shift (Rotasi 2 Mingguan)</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                {createEmpErrors.work_category && (
+                                    <p className="text-destructive text-xs">{createEmpErrors.work_category}</p>
+                                )}
+                            </div>
+
+                            <div className="grid gap-2">
                                 <Label htmlFor="new_emp_join_date">Join Date</Label>
                                 <Input
                                     id="new_emp_join_date"
@@ -1186,11 +1290,66 @@ export default function EmployeeDirectoryIndex({
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="PROBATION">PROBATION</SelectItem>
-                                        <SelectItem value="PERMANENT">PERMANENT</SelectItem>
-                                        <SelectItem value="CONTRACT">CONTRACT</SelectItem>
+                                        <SelectItem value="PERMANENT">PERMANENT (PKWTT)</SelectItem>
+                                        <SelectItem value="CONTRACT">CONTRACT (PKWT)</SelectItem>
                                         <SelectItem value="RETIRED">RETIRED</SelectItem>
                                     </SelectContent>
                                 </Select>
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_ktp">No. KTP (16 Digit)</Label>
+                                <Input
+                                    id="new_emp_ktp"
+                                    value={createEmployeeForm.data.national_id_number}
+                                    onChange={(e) => createEmployeeForm.setData('national_id_number', e.target.value)}
+                                    placeholder="3174xxxxxxxxxxxx"
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_npwp">No. NPWP</Label>
+                                <Input
+                                    id="new_emp_npwp"
+                                    value={createEmployeeForm.data.tax_id_number}
+                                    onChange={(e) => createEmployeeForm.setData('tax_id_number', e.target.value)}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_bpjs_kes">No. BPJS Kesehatan</Label>
+                                <Input
+                                    id="new_emp_bpjs_kes"
+                                    value={createEmployeeForm.data.bpjs_kesehatan}
+                                    onChange={(e) => createEmployeeForm.setData('bpjs_kesehatan', e.target.value)}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_bpjs_tk">No. BPJS Ketenagakerjaan</Label>
+                                <Input
+                                    id="new_emp_bpjs_tk"
+                                    value={createEmployeeForm.data.bpjs_ketenagakerjaan}
+                                    onChange={(e) => createEmployeeForm.setData('bpjs_ketenagakerjaan', e.target.value)}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_bank_name">Nama Bank</Label>
+                                <Input
+                                    id="new_emp_bank_name"
+                                    value={createEmployeeForm.data.bank_name}
+                                    onChange={(e) => createEmployeeForm.setData('bank_name', e.target.value)}
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="new_emp_bank_acc">No. Rekening</Label>
+                                <Input
+                                    id="new_emp_bank_acc"
+                                    value={createEmployeeForm.data.bank_account_number}
+                                    onChange={(e) => createEmployeeForm.setData('bank_account_number', e.target.value)}
+                                />
                             </div>
 
                             <div className="grid gap-2 sm:col-span-2">
@@ -1258,11 +1417,18 @@ export default function EmployeeDirectoryIndex({
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <div className="grid gap-2">
-                                <Label htmlFor="emp_code">Employee Code</Label>
+                                <Label htmlFor="emp_code">NIK (Nomor Induk Karyawan)</Label>
                                 <Input
                                     id="emp_code"
                                     value={employeeForm.data.employee_code}
-                                    onChange={(e) => employeeForm.setData('employee_code', e.target.value)}
+                                    onChange={(e) => {
+                                        const nikVal = e.target.value;
+                                        employeeForm.setData((prev) => ({
+                                            ...prev,
+                                            employee_code: nikVal,
+                                            fingerprint_pin: nikVal,
+                                        }));
+                                    }}
                                     required
                                 />
                                 {empErrors.employee_code && <p className="text-destructive text-xs">{empErrors.employee_code}</p>}
@@ -1280,16 +1446,17 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="emp_fingerprint_pin">Fingerprint PIN (ID Mesin Absen)</Label>
+                                <Label htmlFor="emp_fingerprint_pin">Fingerprint PIN (Otomatis = NIK)</Label>
                                 <Input
                                     id="emp_fingerprint_pin"
                                     value={employeeForm.data.fingerprint_pin}
-                                    onChange={(e) => employeeForm.setData('fingerprint_pin', e.target.value)}
-                                    placeholder="Contoh: 101"
+                                    readOnly
+                                    className="bg-muted text-muted-foreground cursor-not-allowed font-mono"
+                                    placeholder="Otomatis mengikuti NIK"
                                 />
-                                {empErrors.fingerprint_pin && (
-                                    <p className="text-destructive text-xs">{empErrors.fingerprint_pin}</p>
-                                )}
+                                <p className="text-muted-foreground text-xs">
+                                    Otomatis disinkronkan sama dengan NIK saat disimpan.
+                                </p>
                             </div>
 
                             <div className="grid gap-2">
@@ -1420,7 +1587,9 @@ export default function EmployeeDirectoryIndex({
                                     value={employeeForm.data.department_id}
                                     onValueChange={(value) => {
                                         employeeForm.setData('department_id', value);
-                                        const firstDeptPos = positions.find((p) => String(p.department_id) === value);
+                                        const firstDeptPos = positions.find(
+                                            (p) => !p.department_id || String(p.department_id) === value,
+                                        );
                                         if (firstDeptPos) {
                                             employeeForm.setData('position_id', String(firstDeptPos.id));
                                         }
@@ -1461,26 +1630,25 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="emp_manager">Direct Manager</Label>
+                                <Label htmlFor="emp_work_category">Kategori Kerja (Wajib)</Label>
                                 <Select
-                                    value={employeeForm.data.manager_id}
-                                    onValueChange={(value) => employeeForm.setData('manager_id', value)}
+                                    value={employeeForm.data.work_category}
+                                    onValueChange={(value) =>
+                                        employeeForm.setData('work_category', value as WorkCategory)
+                                    }
+                                    required
                                 >
-                                    <SelectTrigger id="emp_manager">
-                                        <SelectValue placeholder="None (Top Level)" />
+                                    <SelectTrigger id="emp_work_category">
+                                        <SelectValue placeholder="Pilih Kategori Kerja" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="none">No Direct Manager</SelectItem>
-                                        {managerOptions
-                                            .filter((mgr) => mgr.id !== editingEmployee?.id)
-                                            .map((mgr) => (
-                                                <SelectItem key={mgr.id} value={String(mgr.id)}>
-                                                    {mgr.full_name} ({mgr.employee_code})
-                                                </SelectItem>
-                                            ))}
+                                        <SelectItem value="NON_SHIFT">Non Shift (Jadwal Reguler)</SelectItem>
+                                        <SelectItem value="SHIFT">Shift (Rotasi 2 Mingguan)</SelectItem>
                                     </SelectContent>
                                 </Select>
-                                {empErrors.manager_id && <p className="text-destructive text-xs">{empErrors.manager_id}</p>}
+                                {empErrors.work_category && (
+                                    <p className="text-destructive text-xs">{empErrors.work_category}</p>
+                                )}
                             </div>
 
                             <div className="grid gap-2">
@@ -1500,7 +1668,7 @@ export default function EmployeeDirectoryIndex({
                                     id="emp_grade"
                                     value={employeeForm.data.salary_grade}
                                     onChange={(e) => employeeForm.setData('salary_grade', e.target.value)}
-                                    placeholder="e.g. S2, S3, M1"
+                                    placeholder="e.g. M1, S3, S2, OP"
                                 />
                             </div>
 
@@ -1515,7 +1683,7 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="emp_nik">NIK (Encrypted)</Label>
+                                <Label htmlFor="emp_nik">No. KTP (16 Digit - Encrypted)</Label>
                                 <Input
                                     id="emp_nik"
                                     value={employeeForm.data.national_id_number}
@@ -1525,12 +1693,32 @@ export default function EmployeeDirectoryIndex({
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="emp_npwp">NPWP (Encrypted)</Label>
+                                <Label htmlFor="emp_npwp">No. NPWP (Encrypted)</Label>
                                 <Input
                                     id="emp_npwp"
                                     value={employeeForm.data.tax_id_number}
                                     onChange={(e) => employeeForm.setData('tax_id_number', e.target.value)}
                                     placeholder="Leave blank to keep existing"
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="emp_bpjs_kes">No. BPJS Kesehatan</Label>
+                                <Input
+                                    id="emp_bpjs_kes"
+                                    value={employeeForm.data.bpjs_kesehatan}
+                                    onChange={(e) => employeeForm.setData('bpjs_kesehatan', e.target.value)}
+                                    placeholder="Nomor kartu BPJS Kesehatan"
+                                />
+                            </div>
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="emp_bpjs_tk">No. BPJS Ketenagakerjaan</Label>
+                                <Input
+                                    id="emp_bpjs_tk"
+                                    value={employeeForm.data.bpjs_ketenagakerjaan}
+                                    onChange={(e) => employeeForm.setData('bpjs_ketenagakerjaan', e.target.value)}
+                                    placeholder="Nomor KPJ BPJS Ketenagakerjaan"
                                 />
                             </div>
 
@@ -1818,12 +2006,14 @@ export default function EmployeeDirectoryIndex({
                         </div>
 
                         <div className="rounded-lg border p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                            <p className="font-semibold text-slate-800 dark:text-slate-100">Kolom yang didukung:</p>
+                            <p className="font-semibold text-slate-800 dark:text-slate-100">Kolom lengkap template:</p>
                             <p className="font-mono text-[11px] leading-relaxed">
-                                employee_no, name, email, phone, gender, birth_date, join_date, nik, npwp, bank_name,
-                                bank_account_number, basic_salary, department, position, work_category, role, initial_leave_balance
+                                nik, name, email, phone, gender, birth_date, join_date, department, position, work_category,
+                                employment_status, ktp_number, npwp, bpjs_kesehatan, bpjs_ketenagakerjaan, bank_name,
+                                bank_account_number, basic_salary, initial_leave_balance, role
                             </p>
                             <p>
+                                <strong>Fingerprint PIN</strong> diisi otomatis sama persis dengan kolom <code>nik</code>.
                                 Password awal otomatis akun baru: <code className="font-semibold">Hris@2026!</code> (karyawan ditandai wajib ganti password pada login pertama).
                             </p>
                         </div>

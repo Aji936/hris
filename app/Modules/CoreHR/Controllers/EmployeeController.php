@@ -50,18 +50,28 @@ class EmployeeController extends Controller
 
         $actor = $request->user();
 
+        $positionOrder = [
+            'Manager' => 1,
+            'Assistant Manager' => 2,
+            'Supervisor' => 3,
+            'Leader' => 4,
+            'Sub Leader' => 5,
+            'Operator' => 6,
+        ];
+
+        $positions = Position::query()
+            ->where('is_active', true)
+            ->get(['id', 'department_id', 'code', 'title', 'level', 'description', 'base_salary_min', 'base_salary_max', 'is_active'])
+            ->sortBy(static fn (Position $p): int => $positionOrder[$p->title] ?? 99)
+            ->values();
+
         return Inertia::render('CoreHR/Employees/Index', [
             'employees' => EmployeeResource::collection($paginated),
             'departments' => $this->departmentRepository->allWithHierarchy(),
-            'positions' => Position::query()
-                ->orderBy('title')
-                ->get(['id', 'department_id', 'code', 'title', 'level', 'description', 'base_salary_min', 'base_salary_max', 'is_active']),
+            'positions' => $positions,
             'leaveTypes' => LeaveType::query()
                 ->orderBy('code')
                 ->get(['id', 'code', 'name', 'default_quota_days', 'is_paid', 'requires_attachment', 'is_active']),
-            'managerOptions' => Employee::query()
-                ->orderBy('full_name')
-                ->get(['id', 'employee_code', 'full_name', 'department_id']),
             'canManage' => (bool) $actor?->can(PermissionName::EMPLOYEE_UPDATE->value),
             'filters' => $filters,
         ]);

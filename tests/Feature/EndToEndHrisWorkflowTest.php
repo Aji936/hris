@@ -394,9 +394,9 @@ class EndToEndHrisWorkflowTest extends TestCase
         // Re-run to prove idempotency without duplicate constraint violations
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame(4, Department::query()->count());
-        $this->assertSame(3, Department::query()->whereNotNull('parent_id')->count());
-        $this->assertSame(8, Position::query()->count());
+        $this->assertSame(9, Department::query()->count());
+        $this->assertSame(6, Position::query()->count());
+        $this->assertSame(0, Employee::query()->whereColumn('fingerprint_pin', '!=', 'employee_code')->orWhereNull('fingerprint_pin')->count());
 
         $this->assertSame(1, User::role(RoleName::SUPERADMIN->value)->count());
         $this->assertSame(1, User::role(RoleName::HR_ADMIN->value)->count());

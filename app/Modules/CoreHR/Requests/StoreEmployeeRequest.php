@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\CoreHR\Requests;
 
+use App\Modules\Attendance\Enums\WorkPatternCategory;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
 use App\Modules\CoreHR\Enums\MaritalStatus;
 use App\Modules\RBAC\Enums\PermissionName;
@@ -19,6 +20,31 @@ class StoreEmployeeRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $nikInput = trim((string) ($this->input('nik') ?? $this->input('employee_no') ?? $this->input('employee_code') ?? ''));
+        if ($nikInput !== '') {
+            $this->merge([
+                'employee_code' => $nikInput,
+                'fingerprint_pin' => $nikInput,
+            ]);
+        }
+
+        if ($this->has('ktp_number') && ! $this->has('national_id_number')) {
+            $this->merge([
+                'national_id_number' => $this->input('ktp_number'),
+            ]);
+        }
+
+        if (! $this->has('work_category') || trim((string) $this->input('work_category')) === '') {
+            $this->merge([
+                'work_category' => WorkPatternCategory::NON_SHIFT->value,
+            ]);
+        } else {
+            $rawCat = strtoupper(str_replace(['-', ' '], '_', trim((string) $this->input('work_category'))));
+            if (in_array($rawCat, ['SHIFT', 'NON_SHIFT'], true)) {
+                $this->merge(['work_category' => $rawCat]);
+            }
+        }
+
         if (! $this->has('date_of_birth')) {
             $this->merge([
                 'date_of_birth' => '1995-05-15',
@@ -74,12 +100,7 @@ class StoreEmployeeRequest extends FormRequest
                 'max:30',
                 Rule::unique('employees', 'employee_code')->whereNull('deleted_at'),
             ],
-            'fingerprint_pin' => [
-                'nullable',
-                'string',
-                'max:50',
-                Rule::unique('employees', 'fingerprint_pin')->whereNull('deleted_at'),
-            ],
+            'fingerprint_pin' => ['nullable', 'string', 'max:50'],
             'date_of_birth' => ['required', 'date', 'before:-17 years'],
             'retirement_date' => ['nullable', 'date', 'after:date_of_birth'],
             'phone_number' => ['nullable', 'string', 'max:30'],
@@ -90,7 +111,7 @@ class StoreEmployeeRequest extends FormRequest
             'department_id' => ['required', 'integer', 'exists:departments,id'],
             'position_id' => ['required', 'integer', 'exists:positions,id'],
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
-            'manager_id' => ['nullable', 'integer', 'exists:employees,id'],
+            'work_category' => ['required', 'string', Rule::in(WorkPatternCategory::values())],
             'join_date' => ['required', 'date_format:Y-m-d'],
             'status' => ['required', 'string', Rule::enum(EmploymentStatus::class)],
             'salary_grade' => ['nullable', 'string', 'max:50'],
@@ -98,6 +119,8 @@ class StoreEmployeeRequest extends FormRequest
 
             'national_id_number' => ['nullable', 'string', 'max:32'],
             'tax_id_number' => ['nullable', 'string', 'max:32'],
+            'bpjs_kesehatan' => ['nullable', 'string', 'max:50'],
+            'bpjs_ketenagakerjaan' => ['nullable', 'string', 'max:50'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'initial_leave_balance' => ['nullable', 'numeric', 'min:0', 'max:365'],

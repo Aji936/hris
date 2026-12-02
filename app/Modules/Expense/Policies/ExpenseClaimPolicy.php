@@ -34,8 +34,8 @@ class ExpenseClaimPolicy
 
         if (
             $actor->can(PermissionName::EXPENSE_APPROVE_MANAGER->value)
-            && $claim->employee?->manager?->user_id !== null
-            && (int) $claim->employee->manager->user_id === (int) $actor->id
+            && $claim->employee !== null
+            && $claim->employee->isDepartmentApproverFor($actor)
         ) {
             return true;
         }
@@ -58,8 +58,7 @@ class ExpenseClaimPolicy
             return false;
         }
 
-        return $claim->employee?->manager?->user_id !== null
-            && (int) $claim->employee->manager->user_id === (int) $actor->id;
+        return $claim->employee !== null && $claim->employee->isDepartmentApproverFor($actor);
     }
 
     public function verifyAsAccounting(User $actor, ExpenseClaim $claim): bool

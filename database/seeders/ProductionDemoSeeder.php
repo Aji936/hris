@@ -56,84 +56,24 @@ class ProductionDemoSeeder extends Seeder
             role: RoleName::HR_ADMIN,
         );
 
-        // 2. Hierarchical Organization Structure: 4 Departments & 8 Positions
-        $opsDept = Department::query()->updateOrCreate(
-            ['code' => 'OPS'],
-            [
-                'parent_id' => null,
-                'name' => 'Operations',
-                'description' => 'Corporate operations, facilities, and business continuity.',
-                'is_active' => true,
-                'created_by' => $superadmin->id,
-                'updated_by' => $superadmin->id,
-            ],
-        );
+        // 2. Canonical Organization Structure: 9 Departments & 6 Positions
+        app(OrganizationMasterSeeder::class)->run();
 
-        $engDept = Department::query()->updateOrCreate(
-            ['code' => 'ENG'],
-            [
-                'parent_id' => $opsDept->id,
-                'name' => 'Engineering',
-                'description' => 'Software engineering, architecture, and quality assurance.',
-                'is_active' => true,
-                'created_by' => $superadmin->id,
-                'updated_by' => $superadmin->id,
-            ],
-        );
+        $engDept = Department::query()->where('code', 'ENG')->firstOrFail();
+        $opsDept = Department::query()->where('code', 'GA-IT')->firstOrFail();
+        $hrDept = Department::query()->where('code', 'HRD')->firstOrFail();
+        $finDept = Department::query()->where('code', 'ACCT-FIN')->firstOrFail();
 
-        $hrDept = Department::query()->updateOrCreate(
-            ['code' => 'HR'],
-            [
-                'parent_id' => $opsDept->id,
-                'name' => 'HR',
-                'description' => 'People operations, talent acquisition, and organizational culture.',
-                'is_active' => true,
-                'created_by' => $superadmin->id,
-                'updated_by' => $superadmin->id,
-            ],
-        );
-
-        $finDept = Department::query()->updateOrCreate(
-            ['code' => 'FIN'],
-            [
-                'parent_id' => $opsDept->id,
-                'name' => 'Finance',
-                'description' => 'Financial planning, accounting, tax compliance, and payroll.',
-                'is_active' => true,
-                'created_by' => $superadmin->id,
-                'updated_by' => $superadmin->id,
-            ],
-        );
-
-        $positionsSpec = [
-            ['code' => 'POS-ENG-MGR', 'department_id' => $engDept->id, 'title' => 'Engineering Manager', 'level' => 'M1', 'min' => '25000000.00', 'max' => '35000000.00'],
-            ['code' => 'POS-ENG-SWE', 'department_id' => $engDept->id, 'title' => 'Senior Software Engineer', 'level' => 'S3', 'min' => '18000000.00', 'max' => '26000000.00'],
-            ['code' => 'POS-ENG-QA', 'department_id' => $engDept->id, 'title' => 'QA Automation Engineer', 'level' => 'S2', 'min' => '13000000.00', 'max' => '18000000.00'],
-            ['code' => 'POS-HR-SPEC', 'department_id' => $hrDept->id, 'title' => 'HR Operations Specialist', 'level' => 'S2', 'min' => '12000000.00', 'max' => '17000000.00'],
-            ['code' => 'POS-HR-TA', 'department_id' => $hrDept->id, 'title' => 'Talent Acquisition Partner', 'level' => 'S2', 'min' => '11000000.00', 'max' => '16000000.00'],
-            ['code' => 'POS-FIN-ACC', 'department_id' => $finDept->id, 'title' => 'Payroll & Tax Accountant', 'level' => 'S3', 'min' => '14000000.00', 'max' => '20000000.00'],
-            ['code' => 'POS-OPS-MGR', 'department_id' => $opsDept->id, 'title' => 'Operations Manager', 'level' => 'M1', 'min' => '22000000.00', 'max' => '30000000.00'],
-            ['code' => 'POS-OPS-COOR', 'department_id' => $opsDept->id, 'title' => 'Operations Coordinator', 'level' => 'S1', 'min' => '9500000.00', 'max' => '13500000.00'],
+        $positions = [
+            'POS-ENG-MGR' => Position::query()->where('code', 'POS-MGR')->firstOrFail(),
+            'POS-OPS-MGR' => Position::query()->where('code', 'POS-MGR')->firstOrFail(),
+            'POS-ENG-SWE' => Position::query()->where('code', 'POS-SPV')->firstOrFail(),
+            'POS-ENG-QA' => Position::query()->where('code', 'POS-LDR')->firstOrFail(),
+            'POS-HR-SPEC' => Position::query()->where('code', 'POS-LDR')->firstOrFail(),
+            'POS-HR-TA' => Position::query()->where('code', 'POS-SLDR')->firstOrFail(),
+            'POS-FIN-ACC' => Position::query()->where('code', 'POS-SPV')->firstOrFail(),
+            'POS-OPS-COOR' => Position::query()->where('code', 'POS-OPR')->firstOrFail(),
         ];
-
-        /** @var array<string, Position> $positions */
-        $positions = [];
-        foreach ($positionsSpec as $spec) {
-            $positions[$spec['code']] = Position::query()->updateOrCreate(
-                ['code' => $spec['code']],
-                [
-                    'department_id' => $spec['department_id'],
-                    'title' => $spec['title'],
-                    'level' => $spec['level'],
-                    'description' => $spec['title'].' role within organization.',
-                    'base_salary_min' => $spec['min'],
-                    'base_salary_max' => $spec['max'],
-                    'is_active' => true,
-                    'created_by' => $superadmin->id,
-                    'updated_by' => $superadmin->id,
-                ],
-            );
-        }
 
         // 3. Standard Head Office Shift & Leave Types
         $regularShift = Shift::query()->updateOrCreate(
@@ -584,6 +524,7 @@ class ProductionDemoSeeder extends Seeder
             ['employee_code' => $code],
             [
                 'user_id' => $user->id,
+                'fingerprint_pin' => $code,
                 'full_name' => $user->name,
                 'date_of_birth' => $dateOfBirth,
                 'retirement_date' => $retirementDate,

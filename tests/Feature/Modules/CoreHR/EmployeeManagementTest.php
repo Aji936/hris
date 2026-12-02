@@ -74,8 +74,10 @@ class EmployeeManagementTest extends TestCase
         $this->assertNotNull($createdUser);
         $this->assertTrue($createdUser->hasRole(RoleName::EMPLOYEE->value));
 
+        // Auto-sync fingerprint_pin = nik and Shift work_category generates rotation schedule
         $employee = Employee::query()->where('employee_code', 'EMP-2026-0001')->first();
         $this->assertNotNull($employee);
+        $this->assertSame('EMP-2026-0001', $employee->fingerprint_pin);
         $this->assertSame($createdUser->id, $employee->user_id);
         $this->assertSame($hrAdmin->id, $employee->created_by);
         $this->assertSame($hrAdmin->id, $employee->updated_by);
@@ -224,24 +226,19 @@ class EmployeeManagementTest extends TestCase
             'status' => EmploymentStatus::PROBATION,
         ]);
 
-        // Prevent assigning self as own manager
+        // Promote employee to PERMANENT and change NIK/work_category to SHIFT (auto-syncs fingerprint_pin and rotation schedule)
         $this->actingAs($hrAdmin)
             ->putJson(route('core-hr.employees.update', $employee), [
-                'manager_id' => $employee->id,
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['manager_id']);
-
-        // Promote employee to PERMANENT
-        $this->actingAs($hrAdmin)
-            ->putJson(route('core-hr.employees.update', $employee), [
-                'employee_code' => $employee->employee_code,
+                'nik' => $employee->employee_code,
                 'status' => EmploymentStatus::PERMANENT->value,
                 'salary_grade' => 'G-5',
+                'work_category' => 'Shift',
             ])
             ->assertOk()
             ->assertJsonPath('data.status', EmploymentStatus::PERMANENT->value)
-            ->assertJsonPath('data.salary_grade', 'G-5');
+            ->assertJsonPath('data.salary_grade', 'G-5')
+            ->assertJsonPath('data.work_category', 'SHIFT')
+            ->assertJsonPath('data.fingerprint_pin', $employee->employee_code);
 
         // Archive employee (Soft Delete)
         $this->actingAs($hrAdmin)

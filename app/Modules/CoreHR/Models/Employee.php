@@ -59,6 +59,8 @@ class Employee extends Model
         'basic_salary',
         'national_id_number',
         'tax_id_number',
+        'bpjs_kesehatan',
+        'bpjs_ketenagakerjaan',
         'bank_account_number',
         'bank_name',
         'created_by',
@@ -73,6 +75,8 @@ class Employee extends Model
     protected $hidden = [
         'national_id_number',
         'tax_id_number',
+        'bpjs_kesehatan',
+        'bpjs_ketenagakerjaan',
         'bank_account_number',
         'basic_salary',
     ];
@@ -99,6 +103,13 @@ class Employee extends Model
     protected static function booted(): void
     {
         static::saving(static function (self $employee): void {
+            if ($employee->employee_code !== null && trim((string) $employee->employee_code) !== '') {
+                $pin = trim((string) ($employee->fingerprint_pin ?? ''));
+                if ($pin === '' || ($employee->exists && $employee->isDirty('employee_code'))) {
+                    $employee->fingerprint_pin = trim((string) $employee->employee_code);
+                }
+            }
+
             if ($employee->date_of_birth === null) {
                 return;
             }
@@ -111,6 +122,50 @@ class Employee extends Model
                 $employee->retirement_date = $dob->addYears(self::RETIREMENT_AGE_YEARS)->toDateString();
             }
         });
+    }
+
+    /**
+     * Determine whether the given user is authorized as an approver for this employee
+     * via legacy direct manager linkage or Department + Position hierarchy.
+     */
+    public function isDepartmentApproverFor(User $actor): bool
+    {
+        if ($this->user_id !== null && (int) $this->user_id === (int) $actor->id) {
+            return false;
+        }
+
+        if ($this->manager !== null && $this->manager->user_id !== null && (int) $this->manager->user_id === (int) $actor->id) {
+            return true;
+        }
+
+        if ($this->department_id === null) {
+            return false;
+        }
+
+        $actorEmployee = self::query()
+            ->with('position:id,title,level')
+            ->where('user_id', $actor->id)
+            ->first();
+
+        if ($actorEmployee === null || (int) $actorEmployee->department_id !== (int) $this->department_id) {
+            return false;
+        }
+
+        $rankMap = [
+            'manager' => 1,
+            'assistant manager' => 2,
+            'supervisor' => 3,
+            'leader' => 4,
+            'sub leader' => 5,
+            'operator' => 6,
+        ];
+
+        $actorTitle = mb_strtolower(trim((string) ($actorEmployee->position?->title ?? '')));
+        $requesterTitle = mb_strtolower(trim((string) ($this->position?->title ?? '')));
+        $actorRank = $rankMap[$actorTitle] ?? ($actor->hasRole('Manager') ? 1 : 99);
+        $requesterRank = $rankMap[$requesterTitle] ?? 6;
+
+        return $actorRank <= 3 && $actorRank < $requesterRank;
     }
 
     protected static function newFactory(): EmployeeFactory

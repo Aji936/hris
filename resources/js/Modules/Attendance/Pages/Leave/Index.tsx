@@ -514,7 +514,7 @@ export default function LeaveIndex({
                                             </p>
                                         </div>
                                         <div className="flex items-center justify-between sm:block">
-                                            <p className="text-muted-foreground">Employee No / NIK</p>
+                                            <p className="text-muted-foreground">NIK</p>
                                             <p className="font-mono font-semibold sm:mt-0.5">
                                                 {employeeProfile?.employee_code ?? '-'}
                                             </p>
@@ -1544,7 +1544,7 @@ export default function LeaveIndex({
                                     </p>
                                 </div>
                                 <div className="flex items-center justify-between sm:block">
-                                    <p className="text-muted-foreground">Employee No</p>
+                                    <p className="text-muted-foreground">NIK</p>
                                     <p className="font-mono font-semibold sm:mt-0.5">
                                         {selectedRequest.applicant_employee_code ?? selectedRequest.employee?.employee_code ?? '-'}
                                     </p>

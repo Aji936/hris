@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\CoreHR\Requests;
 
+use App\Modules\Attendance\Enums\WorkPatternCategory;
 use App\Modules\CoreHR\Enums\EmploymentStatus;
 use App\Modules\CoreHR\Enums\MaritalStatus;
 use App\Modules\CoreHR\Models\Employee;
@@ -24,6 +25,31 @@ class UpdateEmployeeRequest extends FormRequest
         $employee = $routeEmployee instanceof Employee
             ? $routeEmployee
             : ($routeEmployee !== null ? Employee::query()->find($routeEmployee) : null);
+
+        $nikInput = trim((string) ($this->input('nik') ?? $this->input('employee_no') ?? $this->input('employee_code') ?? ''));
+        if ($nikInput !== '') {
+            $this->merge([
+                'employee_code' => $nikInput,
+                'fingerprint_pin' => $nikInput,
+            ]);
+        }
+
+        if ($this->has('ktp_number') && ! $this->has('national_id_number')) {
+            $this->merge([
+                'national_id_number' => $this->input('ktp_number'),
+            ]);
+        }
+
+        if ($this->has('work_category') && trim((string) $this->input('work_category')) !== '') {
+            $rawCat = strtoupper(str_replace(['-', ' '], '_', trim((string) $this->input('work_category'))));
+            if (in_array($rawCat, ['SHIFT', 'NON_SHIFT'], true)) {
+                $this->merge(['work_category' => $rawCat]);
+            }
+        } elseif (! $this->has('work_category')) {
+            $this->merge([
+                'work_category' => $employee?->work_category ?? WorkPatternCategory::NON_SHIFT->value,
+            ]);
+        }
 
         if (! $this->has('date_of_birth')) {
             $this->merge([
@@ -63,11 +89,6 @@ class UpdateEmployeeRequest extends FormRequest
         $employeeId = $employee?->id ?? $routeEmployee;
         $linkedUserId = $employee?->user_id;
 
-        $managerRules = ['nullable', 'integer', 'exists:employees,id'];
-        if ($employeeId !== null) {
-            $managerRules[] = Rule::notIn([(int) $employeeId]);
-        }
-
         return [
             'employee_code' => [
                 'sometimes',
@@ -78,14 +99,7 @@ class UpdateEmployeeRequest extends FormRequest
                     ->ignore($employeeId)
                     ->whereNull('deleted_at'),
             ],
-            'fingerprint_pin' => [
-                'nullable',
-                'string',
-                'max:50',
-                Rule::unique('employees', 'fingerprint_pin')
-                    ->ignore($employeeId)
-                    ->whereNull('deleted_at'),
-            ],
+            'fingerprint_pin' => ['nullable', 'string', 'max:50'],
             'name' => ['sometimes', 'nullable', 'string', 'max:150'],
             'full_name' => ['sometimes', 'required', 'string', 'max:150'],
             'email' => [
@@ -108,7 +122,7 @@ class UpdateEmployeeRequest extends FormRequest
             'department_id' => ['sometimes', 'required', 'integer', 'exists:departments,id'],
             'position_id' => ['sometimes', 'required', 'integer', 'exists:positions,id'],
             'shift_id' => ['nullable', 'integer', 'exists:shifts,id'],
-            'manager_id' => $managerRules,
+            'work_category' => ['sometimes', 'required', 'string', Rule::in(WorkPatternCategory::values())],
             'join_date' => ['sometimes', 'required', 'date_format:Y-m-d'],
             'status' => ['sometimes', 'required', 'string', Rule::enum(EmploymentStatus::class)],
             'salary_grade' => ['nullable', 'string', 'max:50'],
@@ -116,6 +130,8 @@ class UpdateEmployeeRequest extends FormRequest
 
             'national_id_number' => ['nullable', 'string', 'max:32'],
             'tax_id_number' => ['nullable', 'string', 'max:32'],
+            'bpjs_kesehatan' => ['nullable', 'string', 'max:50'],
+            'bpjs_ketenagakerjaan' => ['nullable', 'string', 'max:50'],
             'bank_account_number' => ['nullable', 'string', 'max:50'],
             'bank_name' => ['nullable', 'string', 'max:100'],
             'initial_leave_balance' => ['nullable', 'numeric', 'min:0', 'max:365'],

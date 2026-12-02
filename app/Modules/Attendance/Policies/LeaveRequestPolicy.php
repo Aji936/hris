@@ -39,9 +39,7 @@ class LeaveRequestPolicy
             return true;
         }
 
-        return $employee?->manager !== null
-            && $employee->manager->user_id !== null
-            && (int) $employee->manager->user_id === (int) $actor->id;
+        return $employee !== null && $employee->isDepartmentApproverFor($actor);
     }
 
     public function create(User $actor, Employee $targetEmployee): bool
@@ -97,8 +95,6 @@ class LeaveRequestPolicy
             return true;
         }
 
-        return $employee->manager !== null
-            && $employee->manager->user_id !== null
-            && (int) $employee->manager->user_id === (int) $actor->id;
+        return $employee->isDepartmentApproverFor($actor);
     }
 }

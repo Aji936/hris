@@ -29,7 +29,7 @@ class PayrollReportService
             fputcsv($handle, [
                 'Payslip Number',
                 'Payroll Period',
-                'Employee Code',
+                'NIK',
                 'Employee Name',
                 'Department',
                 'Position',

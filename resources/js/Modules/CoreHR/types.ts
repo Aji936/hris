@@ -4,6 +4,8 @@ export type EmploymentStatus = 'PROBATION' | 'PERMANENT' | 'CONTRACT' | 'RETIRED
 
 export type MaritalStatus = 'SINGLE' | 'MARRIED' | 'DIVORCED' | 'WIDOWED';
 
+export type WorkCategory = 'SHIFT' | 'NON_SHIFT';
+
 export interface DepartmentSummary {
     id: number;
     code: string;
@@ -15,7 +17,7 @@ export interface DepartmentSummary {
 
 export interface PositionSummary {
     id: number;
-    department_id?: number;
+    department_id?: number | null;
     code: string;
     title: string;
     level: string;
@@ -35,19 +37,14 @@ export interface LeaveTypeMasterItem {
     is_active: boolean;
 }
 
-export interface ManagerOption {
-    id: number;
-    employee_code: string;
-    full_name: string;
-    department_id: number;
-}
-
 export interface EmployeeSummary {
     id: number;
     user_id: number;
+    nik?: string;
     employee_code: string;
     fingerprint_pin?: string | null;
     full_name: string;
+    gender?: string | null;
     date_of_birth: string | null;
     retirement_date: string | null;
     age: number | null;
@@ -56,13 +53,19 @@ export interface EmployeeSummary {
     address: string | null;
     marital_status: MaritalStatus;
     dependents_count: number;
+    work_category: WorkCategory;
+    work_category_label?: string;
     join_date: string;
     status: EmploymentStatus;
     salary_grade: string | null;
     bank_name: string | null;
+    ktp_number?: string | null;
     national_id_number?: string | null;
     tax_id_number?: string | null;
+    bpjs_kesehatan?: string | null;
+    bpjs_ketenagakerjaan?: string | null;
     bank_account_number?: string | null;
+    basic_salary?: string | null;
     annual_leave_quota?: number;
     annual_leave_used?: number;
     annual_leave_pending?: number;
@@ -76,11 +79,6 @@ export interface EmployeeSummary {
     };
     department?: DepartmentSummary;
     position?: PositionSummary;
-    manager?: {
-        id: number;
-        employee_code: string;
-        full_name: string;
-    } | null;
 }
 
 export interface EmployeeDirectoryPageProps {
@@ -88,7 +86,6 @@ export interface EmployeeDirectoryPageProps {
     departments: DepartmentSummary[];
     positions?: PositionSummary[];
     leaveTypes?: LeaveTypeMasterItem[];
-    managerOptions?: ManagerOption[];
     canManage?: boolean;
     filters: {
         department_id?: string;

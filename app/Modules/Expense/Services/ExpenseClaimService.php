@@ -12,6 +12,7 @@ use App\Modules\Expense\Enums\ReceiptVerificationStatus;
 use App\Modules\Expense\Models\ExpenseClaim;
 use App\Modules\Expense\Models\ExpenseClaimItem;
 use App\Modules\Expense\Models\ExpenseReceipt;
+use App\Modules\RBAC\Enums\RoleName;
 use App\Modules\RBAC\Services\AuditLogService;
 use App\Shared\Exceptions\DomainException;
 use App\Shared\Support\MoneyHelper;
@@ -628,6 +629,18 @@ class ExpenseClaimService
     {
         if ($employee->manager_id !== null && $employee->manager?->user_id !== null) {
             return ExpenseClaimStatus::PENDING_MANAGER;
+        }
+
+        if ($employee->department_id !== null) {
+            $hasDepartmentManager = Employee::query()
+                ->where('department_id', $employee->department_id)
+                ->where('id', '!=', $employee->id)
+                ->whereHas('user.roles', static fn ($q) => $q->where('name', RoleName::MANAGER->value))
+                ->exists();
+
+            if ($hasDepartmentManager) {
+                return ExpenseClaimStatus::PENDING_MANAGER;
+            }
         }
 
         return ExpenseClaimStatus::PENDING_ACCOUNTING;

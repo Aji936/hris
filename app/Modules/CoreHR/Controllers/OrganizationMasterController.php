@@ -62,7 +62,7 @@ class OrganizationMasterController extends Controller
         Gate::authorize('update', $position);
 
         $validated = $request->validate([
-            'department_id' => ['sometimes', 'required', 'integer', 'exists:departments,id'],
+            'department_id' => ['nullable', 'integer', 'exists:departments,id'],
             'code' => [
                 'sometimes',
                 'required',
